@@ -1548,3 +1548,70 @@ README and user-facing documentation
   - log: 2026-11-22T21:41:56Z @kj added
   - log: 2026-11-22T22:08:10Z @kj closed: fixed: README rewritten to 838 words with six full-window screenshots, every statement checked against the code
 
+## Command Line `CLI`
+
+Copy and move of files and folders from a shell and the agent skill that documents the commands
+
+- log: 2026-12-03T12:22:08Z @kj category created
+
+- [x] `ACC-CLI-203-COPY` **Copy command** - HIGH; `copy PATHS... TO` copies each path into folder TO and exits 0 when all of them land
+  - evidence: test_acc_cli_203_copy passed in pytest -q tests/test_cli.py (12 passed, 17.14s verifier run); verifier's independent run: a file and a folder copied, contents identical, exit 0
+  - test: pytest tests/test_cli.py: copy a file and a folder into a tmp destination, assert both identical to the sources and exit 0
+  - test-tags: INTEGRATION
+  - log: 2026-12-03T12:22:08Z @kj added
+  - log: 2026-12-03T12:32:56Z @kj closed: verified
+- [x] `ACC-CLI-204-MOVE` **Move command** - HIGH; `move PATHS... TO` moves each path into TO, by rename within a volume and by copy then removal of the source across volumes, and exits 0 when all of them land
+  - evidence: test_acc_cli_204_move_within_one_volume and test_acc_cli_204_move_across_volumes passed in the same green run; verifier observed the rename and the /dev/shm move with no source left and identical targets
+  - test: rename a file inside one tmpdir; move a file from /dev/shm into the tmpdir, assert the source is gone and the target identical; both exit 0
+  - test-tags: INTEGRATION
+  - log: 2026-12-03T12:22:08Z @kj added
+  - log: 2026-12-03T12:32:56Z @kj closed: verified
+- [x] `ACC-CLI-205-NAME-TAKEN` **Edge: destination name taken** - HIGH; a destination name already taken gets a free name, never an overwrite, as the GUI copy does
+  - evidence: test_acc_cli_205_name_taken passed; verifier observed file-Copy1.txt chosen with the old file intact, the same for a folder
+  - test: tmp tree with the target name present: copy the file, assert both files exist and nothing was overwritten
+  - test-tags: INTEGRATION
+  - log: 2026-12-03T12:22:08Z @kj added
+  - log: 2026-12-03T12:32:57Z @kj closed: verified
+- [x] `ACC-CLI-206-CLI-STOP` **Stop command** - HIGH; a cli `stop` command stops a running CLI copy or move: the file in progress is removed, the files already finished stay, and the stopped command exits non-zero
+  - evidence: test_acc_cli_206_cli_stop passed; verifier observed stop from a second shell exit 0 with 'stopped copy <pid>', the copy exit 1, partial gone, finished file kept, state file removed
+  - test: start a copy of a large file to a slow destination in the background, run the stop command, assert the partial target gone, the finished files kept and the copy process exited non-zero
+  - test-tags: INTEGRATION
+  - log: 2026-12-03T12:22:16Z @kj added
+  - log: 2026-12-03T12:32:57Z @kj closed: verified
+- [x] `ACC-CLI-207-FAIL-PARTIAL` **Edge: failure leaves no partial** - HIGH; a copy or move that fails removes the partial target, prints the reason and exits non-zero
+  - evidence: test_acc_cli_207_fail_partial, _missing_source and _missing_destination passed; verifier observed an unwritable destination exit 1 with 'permission denied' on stderr and no target entries
+  - test: unwritable destination: run copy, assert exit non-zero, the reason on stderr and no partial target left
+  - test-tags: INTEGRATION
+  - log: 2026-12-03T12:22:16Z @kj added
+  - log: 2026-12-03T12:32:57Z @kj closed: verified
+- [x] `ACC-CLI-208-SIGINT` **Edge: Ctrl-C stops the copy** - HIGH; SIGINT during a copy or move stops it, removes the file in progress, keeps the files already finished and exits non-zero
+  - evidence: test_acc_cli_208_sigint passed; verifier observed SIGINT mid-copy at a 131072-byte partial exit 1 with 'stopped', the partial removed and the finished file kept
+  - test: copy several files to a slow destination, send SIGINT mid-run, assert the partial file gone, the finished ones kept and exit non-zero
+  - test-tags: INTEGRATION
+  - log: 2026-12-03T12:22:17Z @kj added
+  - log: 2026-12-03T12:32:57Z @kj closed: verified
+- [x] `ACC-CLI-209-PROGRESS` **Progress output** - MEDIUM; a copy or move that runs longer than the progress interval prints its progress on stdout and ends with a summary of what landed
+  - evidence: test_acc_cli_209_progress passed; verifier observed 2 progress lines, a done line and the summary on stdout for a slow copy, exit 0
+  - test: copy a folder of many files with the test interval set, assert progress lines during the run and the final summary
+  - test-tags: INTEGRATION
+  - log: 2026-12-03T12:22:17Z @kj added
+  - log: 2026-12-03T12:32:58Z @kj closed: verified
+- [x] `ACC-CLI-210-AGENT-SKILL` **Agent skill documents the commands** - HIGH; `.agents/skills/jupyterlab-advanced-file-browser-extension/SKILL.md` documents `copy`, `move` and `stop` with their arguments and exit codes, and the wheel ships the file through shared-data
+  - evidence: test_acc_cli_210_agent_skill passed asserting the pyproject shared-data mapping and the skill file naming copy, move and stop; wheel content unchecked, a build is an approval gate
+  - test: pytest: the skill file names all three commands with their arguments; the built wheel contains the skill file
+  - test-tags: UNIT
+  - log: 2026-12-03T12:22:17Z @kj added
+  - log: 2026-12-03T12:32:58Z @kj closed: verified
+- [x] `ACC-CLI-211-HELP` **Help lists the commands** - MEDIUM; `--help` lists `copy`, `move` and `stop` with their arguments
+  - evidence: test_acc_cli_211_help passed running python -m jupyterlab_advanced_file_browser_extension.cli --help; verifier observed copy, move and stop with their arguments
+  - test: run the entry point with --help, assert the three commands and their arguments are listed
+  - test-tags: UNIT
+  - log: 2026-12-03T12:22:17Z @kj added
+  - log: 2026-12-03T12:32:58Z @kj closed: verified
+- [x] `ACC-CLI-212-CONCURRENT` **Several copies at once, stop reaches each** - HIGH; several CLI copies run at once, each registered by pid; a stop signals and waits on every live registration and removes the entries whose pid is gone
+  - evidence: test_acc_cli_212_concurrent passed in pytest tests/test_cli.py (16 passed, 21.84s; full pytest 139 passed, 85.86s); two stop tests repeated 3 times, 2 passed each; stop removed the stale dead-pid registration and stopped both live copies with partials gone and finished files kept
+  - test: start two copies with the slow test knobs, run stop, assert both exited, both partials gone, finished files kept, stale registration removed; owner decision 2026-12-03
+  - test-tags: INTEGRATION
+  - log: 2026-12-03T13:36:10Z @kj added
+  - log: 2026-12-03T13:46:07Z @kj closed: verified, owner decided 2026-12-03: several copies at once
+

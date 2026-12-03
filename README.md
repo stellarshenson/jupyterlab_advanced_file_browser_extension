@@ -48,6 +48,8 @@ pip install jupyterlab_advanced_file_browser_extension
 
   ![Copy paused on a read or write error](.resources/screenshot-copy-paused.png)
 
+- **Command line** - `jupyterlab-advanced-file-browser copy PATHS... TO` and `jupyterlab-advanced-file-browser move PATHS... TO` copy or move from a shell without the dialog, with the same free-name rule and no partial target on failure or stop; `jupyterlab-advanced-file-browser stop` stops every running copy. The agent skill installed at `share/jupyter/agents/skills/jupyterlab-advanced-file-browser-extension/` in the Python environment documents the commands
+
 It replaces `jupyterlab_file_browser_sorting_extension`, `jupyterlab_open_in_terminal_extension` and `jupyterlab_drag_and_drop_path_extension`.
 
 ## Settings

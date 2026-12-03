@@ -2,6 +2,23 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.0.17] - 2026-12-03
+
+### Added
+
+- A console command `jupyterlab-advanced-file-browser` with `copy PATHS... TO`, `move PATHS... TO` and `stop`: a copy or move from a shell without the file browser dialog, with the dialog's free-name rule, no partial target left on failure or stop, progress output and a summary (ACC-CLI-203 to 209)
+- A taken destination name is never overwritten by a parallel move: each move claims its target atomically before the rename (ACC-CLI-204)
+- Several copies run at once, each registered by pid; `stop` signals and waits on every running copy and removes stale registrations (ACC-CLI-212)
+- An agent skill `.agents/skills/jupyterlab-advanced-file-browser-extension/SKILL.md` documents the three commands and ships in the wheel (ACC-CLI-210)
+
+### Changed
+
+- The README lists the command line and where its agent skill is installed
+
+### Fixed
+
+- The Galata terminal probe resends its command until the shell answers, so the terminal tests no longer fail on the platform's login-shell startup latency
+
 ## [1.0.15] - 2026-11-23
 
 ### Changed

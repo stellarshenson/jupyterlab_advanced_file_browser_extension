@@ -351,6 +351,21 @@ export async function terminalCwd(
         const session = (window.jupyterapp.shell.currentWidget as any).content
           .session;
         let out = '';
+        // The platform shell may still be in its startup files when the session
+        // connects: a probe sent then is echoed by the tty but never executed by
+        // the shell, so send it again until the shell answers.
+        const sendProbe = () => {
+          session.send({
+            type: 'stdin',
+            content: ['printf "CWD<%s>\\n" "$PWD"\r']
+          });
+        };
+        const finish = () => {
+          clearInterval(probeTimer);
+          clearTimeout(timer);
+          session.messageReceived.disconnect(onMessage);
+          session.connectionStatusChanged.disconnect(onConnection);
+        };
         const onMessage = (_: unknown, msg: any) => {
           if (msg.type !== 'stdout') {
             return;
@@ -359,20 +374,26 @@ export async function terminalCwd(
           // The echoed command shows `CWD<%s>`; only the printed line has a path
           const match = /CWD<(\/[^>]*)>/.exec(out);
           if (match) {
-            session.messageReceived.disconnect(onMessage);
-            clearTimeout(timer);
+            finish();
             resolve(match[1]);
           }
         };
+        const onConnection = (_: unknown, status: string) => {
+          if (status === 'disconnected') {
+            finish();
+            reject(
+              new Error(`no working folder in the terminal output: ${out}`)
+            );
+          }
+        };
+        const probeTimer = setInterval(sendProbe, 1500);
         const timer = setTimeout(() => {
-          session.messageReceived.disconnect(onMessage);
+          finish();
           reject(new Error(`no working folder in the terminal output: ${out}`));
         }, timeout);
         session.messageReceived.connect(onMessage);
-        session.send({
-          type: 'stdin',
-          content: ['printf "CWD<%s>\\n" "$PWD"\r']
-        });
+        session.connectionStatusChanged.connect(onConnection);
+        sendProbe();
       }),
     SERVER_TIMEOUT
   );
