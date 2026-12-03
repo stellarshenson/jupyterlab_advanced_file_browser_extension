@@ -2,6 +2,12 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.0.18] - 2026-12-03
+
+### Changed
+
+- The shipped agent skill documents the common copy, move and stop use cases in a `## How to` section and states its rules more briefly
+
 ## [1.0.17] - 2026-12-03
 
 ### Added

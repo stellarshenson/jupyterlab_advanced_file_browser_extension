@@ -327,10 +327,14 @@ def test_acc_cli_210_agent_skill():
     pyproject shared-data ships it in the wheel."""
     assert SKILL.is_file()
     text = SKILL.read_text(encoding="utf-8")
-    for command in ("copy PATHS... TO", "move PATHS... TO", "stop"):
+    for command in (
+        "jupyterlab-advanced-file-browser copy",
+        "jupyterlab-advanced-file-browser move",
+        "jupyterlab-advanced-file-browser stop",
+    ):
         assert command in text
     assert "exit 0" in text.lower()
-    assert "exit 1" in text.lower()
+    assert "1 when a path failed" in text.lower()
     with open(ROOT / "pyproject.toml", "rb") as reader:
         pyproject = tomllib.load(reader)
     assert pyproject["project"]["scripts"] == {
