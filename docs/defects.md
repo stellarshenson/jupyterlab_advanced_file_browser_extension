@@ -401,6 +401,13 @@ A triangle on each folder row folds or unfolds the folder in place as a tree; po
   - log: 2026-11-20T14:36:37Z @kj edited test-tags added "MANUAL"
   - log: 2026-11-20T14:36:37Z @kj closed
   - log: 2026-11-20T14:36:41Z @kj edited evidence "src/model.ts:575-581 else branch deleted; make test exit 0 (139 Jest, 77 pytest, auth); full Galata 194 passed, 2 flaky, 3 skipped, DEF-UNFOLD-40 passed; the branch that blanked the rows no longer exists." -> "src/model.ts:575-581 else branch deleted; make test exit 0 (139 Jest, 77 pytest, auth); full Galata 194 passed, 2 flaky, 3 skipped, DEF-UNFOLD-40-REFRESH-EXTERNAL passed; the branch that blanked the rows no longer exists."
+- [x] `DEF-UNFOLD-53-TOGGLE-STALL` **Fold and unfold stall before the animation starts** - MEDIUM; clicking a folder triangle in the cp-datascience project folder or its references/papers/graph-retrieval folder gives no feedback and the rows wait noticeably before the fold or unfold animation starts; cause under investigation; `src/listing.ts`
+  - evidence: Root cause recorded: interleaved per-row layout reads before animate plus whole-tree unfold read and missing pending feedback; fixed in src/listing.ts, src/model.ts, style/base.css; Jest 228, pytest 144, lint clean, full Galata 234 passed 0 failed, adversarial rounds 1-5 SHIP
+  - root-cause: 2026-12-17T11:59:25Z @kj per-row layout reads interleaved with class and animate in _collapse/_expand force one relayout per row (graph-retrieval 261 rows: 258 ms fold, 269 ms expand loop); unfold also re-reads top and every unfolded folder (dominant for cp-datascience) and shows no pending state
+  - repro: open ../../../delaval/cognitive-platform/cp-datascience in the file browser and click a folder triangle to unfold or fold; no pending state shows and the animation starts after a stall
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-17T10:29:39Z @kj added
+  - log: 2026-12-17T15:48:35Z @kj closed
 
 ## Drag and drop paths `DRAG`
 
@@ -538,4 +545,18 @@ Copy and move server jobs, the progress dialog and the Paste Error report
   - log: 2026-11-23T12:53:48Z @kj added
   - log: 2026-11-23T13:37:28Z @kj edited text "the status item sits in the left group, so at a narrow window with many left-hand extensions it lands right of the bar's midpoint and the placement test fails; the owner allowed the centre; move the item to the middle group and drop the left-group clipping change" -> "the left group can cross the bar midpoint at narrow widths, so the placement test must assert the group and the order, not a midpoint; the item stays at the end of the left group; the middle group is not centred either, because space-between shifts it with unequal side groups"
   - log: 2026-11-23T14:04:45Z @kj closed: fixed: the test asserts the group and order; the item stays at the left group's end
+
+## Row tooltips `TIPS`
+
+File browser row hover tooltips
+
+- log: 2026-12-17T13:25:52Z @kj category created
+
+- [x] `DEF-TIPS-54-SYMLINK-TAIL` **Symlink target line is not shortened on long targets** - MINOR; the hover tooltip of a symlink row shows the full resolved target on its Symlink to line even when the target path is long, stretching the tooltip wide; cause: symlinkTooltip prints the raw target; fix: show the end of the target like the Path line; `src/listing.ts`
+  - root-cause: 2026-12-17T15:48:49Z @kj symlinkTooltip formatted the resolved target raw, so the Symlink to line never shortened; fixed by showing ... plus the last 50 characters when target.lastIndexOf('/') > 50
+  - evidence: Fixed in symlinkTooltip (src/listing.ts): target.lastIndexOf('/') > 50 shows ... plus last 50 chars; Jest symlink-tooltip 9; Galata ACC-TIPS-216-SYMLINK-END passed, tooltips 4 passed, full suite 234 passed 0 failed; adversarial round 5 SHIP
+  - repro: hover a symlink whose target containing directory is longer than 50 characters, e.g. reports/graph-retrieval/campaign-overview.md; the Symlink to line shows the full path and stretches the tooltip
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-17T13:25:52Z @kj added
+  - log: 2026-12-17T15:48:36Z @kj closed
 

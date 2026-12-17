@@ -829,24 +829,25 @@ describe('TreeFileBrowserModel', () => {
 
     it("a create's select also reads an unfolded folder whose rows are not loaded yet, and the re-read in flight before it does not remove the row", async () => {
       holdReads();
-      // The unfold's re-read of the top folder and a is in flight at the create.
+      // The unfold's read of a is in flight at the create.
       const unfolding = model.toggle('a');
-      await reads(2);
+      await reads(1);
+      expect(heldPaths).toEqual(['a']);
       const created = await model.manager.services.contents.newUntitled({
         path: '',
         type: 'directory'
       });
       const focused = listing.selectItemByName(created.name, true);
-      await reads(4);
-      expect(heldPaths.slice(2, 4)).toEqual(['', 'a']);
+      await reads(3);
+      expect(heldPaths.slice(1, 3)).toEqual(['', 'a']);
 
-      await release(2, 4);
+      await release(1, 3);
 
       const listed = ['a', 'a/x.txt', 'a/y.txt', created.path, 'b.txt'];
       expect(await settles(focused)).toBe(true);
       expect(paths(listing.sortedItems())).toEqual(listed);
-      // The unfold's re-read lacks the new folder and ends after the create's read.
-      await release(0, 2);
+      // The unfold's read lacks the new folder and ends after the create's read.
+      await release(0, 1);
       await unfolding;
       expect(paths(listing.sortedItems())).toEqual(listed);
     });
@@ -1078,4 +1079,332 @@ describe('TreeFileBrowserModel', () => {
       ]);
     });
   });
+});
+
+describe('ACC-UNFOLD-215-TOGGLE-RESPONSE unfold read', () => {
+  let model: TreeFileBrowserModel;
+  let listing: TreeDirListing;
+  let contents: Contents.IManager;
+  let restoreGet: (() => void) | null = null;
+  let heldPaths: string[] = [];
+  let heldReleases: (() => void)[] = [];
+
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+  const drain = async (turns = 3) => {
+    for (let turn = 0; turn < turns; turn++) {
+      await tick();
+    }
+  };
+  const reads = async (count: number) => {
+    while (heldPaths.length < count) {
+      await tick();
+    }
+  };
+  const release = async (start: number, end: number) => {
+    heldReleases.slice(start, end).forEach(doRelease => doRelease());
+    await tick();
+  };
+  const getMock = () => contents.get as unknown as jest.Mock;
+  const sorted = () => paths(listing.sortedItems());
+
+  /** Hold each contents read until its release function runs. */
+  const holdReads = () => {
+    const original = contents.get;
+    contents.get = ((
+      path: string,
+      options?: Parameters<typeof original>[1]
+    ) => {
+      const answered = original.call(contents, path, options);
+      heldPaths.push(path);
+      return new Promise(resolve => {
+        heldReleases.push(() => resolve(answered));
+      });
+    }) as typeof original;
+    restoreGet = () => {
+      contents.get = original;
+    };
+  };
+
+  beforeEach(async () => {
+    const services = new ServiceManagerMock();
+    await services.contents.save('a', { type: 'directory' });
+    await services.contents.save('a/x.txt', { type: 'file' });
+    await services.contents.save('a/y.txt', { type: 'file' });
+    await services.contents.save('b', { type: 'directory' });
+    await services.contents.save('b/z.txt', { type: 'file' });
+    await services.contents.save('c.txt', { type: 'file' });
+    const manager = new DocumentManager({
+      registry: new DocumentRegistry(),
+      opener: new DocumentWidgetOpenerMock(),
+      // The mock comes from @jupyterlab/services 7.6.5, docmanager types against its own 7.6.6 copy.
+      manager: services as unknown as DocumentManager.IOptions['manager']
+    });
+    model = new TreeFileBrowserModel({
+      manager,
+      unfolding: true,
+      auto: false,
+      refreshStandby: 'never'
+    });
+    listing = new TreeDirListing({ model, translator: nullTranslator });
+    Widget.attach(listing, document.body);
+    await model.cd('/');
+    contents = model.manager.services.contents;
+    getMock().mockClear();
+    heldPaths = [];
+    heldReleases = [];
+  });
+
+  afterEach(async () => {
+    restoreGet?.();
+    restoreGet = null;
+    heldReleases.forEach(doRelease => doRelease());
+    await drain();
+    listing.dispose();
+    model.dispose();
+  });
+
+  it('ACC-UNFOLD-215-TOGGLE-RESPONSE an unfold reads only the folder it opens and a fold fetches nothing', async () => {
+    await model.toggle('a');
+    expect(getMock().mock.calls.map(call => call[0])).toEqual(['a']);
+    expect(sorted()).toEqual(['a', 'a/x.txt', 'a/y.txt', 'b', 'c.txt']);
+    getMock().mockClear();
+
+    await model.toggle('b');
+    expect(getMock().mock.calls.map(call => call[0])).toEqual(['b']);
+    expect(sorted()).toEqual([
+      'a',
+      'a/x.txt',
+      'a/y.txt',
+      'b',
+      'b/z.txt',
+      'c.txt'
+    ]);
+    getMock().mockClear();
+
+    await model.toggle('a');
+    expect(getMock()).not.toHaveBeenCalled();
+    expect(sorted()).toEqual(['a', 'b', 'b/z.txt', 'c.txt']);
+    getMock().mockClear();
+
+    await model.toggle('a');
+    expect(getMock().mock.calls.map(call => call[0])).toEqual(['a']);
+    expect(sorted()).toEqual([
+      'a',
+      'a/x.txt',
+      'a/y.txt',
+      'b',
+      'b/z.txt',
+      'c.txt'
+    ]);
+  });
+
+  it('ACC-UNFOLD-215-TOGGLE-RESPONSE a 404 on the unfolded folder leaves it folded and the call resolves', async () => {
+    const original = contents.get;
+    const originalMock = original as unknown as jest.Mock;
+    originalMock.mockClear();
+    contents.get = ((path: string, options?: Parameters<typeof original>[1]) =>
+      path === 'a'
+        ? Promise.reject({ response: { status: 404 } })
+        : original.call(contents, path, options)) as typeof original;
+    restoreGet = () => {
+      contents.get = original;
+    };
+
+    await expect(model.toggle('a')).resolves.toBeUndefined();
+    expect(model.isUnfolded('a')).toBe(false);
+    expect(sorted()).toEqual(['a', 'b', 'c.txt']);
+    expect(originalMock).not.toHaveBeenCalled();
+  });
+
+  it('ACC-UNFOLD-215-TOGGLE-RESPONSE a rejected read leaves the folder folded and a later unfold loads it', async () => {
+    const original = contents.get;
+    const originalMock = original as unknown as jest.Mock;
+    originalMock.mockClear();
+    contents.get = ((path: string, options?: Parameters<typeof original>[1]) =>
+      path === 'a'
+        ? Promise.reject(new Error('contents read failed'))
+        : original.call(contents, path, options)) as typeof original;
+    restoreGet = () => {
+      contents.get = original;
+    };
+
+    await expect(model.toggle('a')).resolves.toBeUndefined();
+    expect(model.isUnfolded('a')).toBe(false);
+    expect(sorted()).toEqual(['a', 'b', 'c.txt']);
+    expect(originalMock).not.toHaveBeenCalled();
+
+    restoreGet();
+    restoreGet = null;
+    await model.toggle('a');
+    expect(sorted()).toEqual(['a', 'a/x.txt', 'a/y.txt', 'b', 'c.txt']);
+  });
+
+  it('ACC-UNFOLD-215-TOGGLE-RESPONSE a toggle before a create poll tick runs makes the tick read the whole tree', async () => {
+    await model.toggle('a');
+    holdReads();
+    const created = await contents.newUntitled({
+      path: '',
+      type: 'directory'
+    });
+    await reads(1);
+    expect(heldPaths).toEqual(['']);
+
+    // The create's poll tick is pending; unfolding clears its create-only marker.
+    const unfolding = model.toggle('b');
+    await reads(2);
+    expect(heldPaths).toEqual(['', 'b']);
+    await drain();
+    await reads(5);
+    expect(heldPaths).toEqual(['', 'b', '', 'a', 'b']);
+
+    heldReleases.forEach(doRelease => doRelease());
+    await unfolding;
+    await drain();
+    expect(sorted()).toEqual(
+      expect.arrayContaining(['a', 'a/x.txt', 'b', 'b/z.txt', created.path])
+    );
+  });
+
+  it("ACC-UNFOLD-215-TOGGLE-RESPONSE a toggle during a create tick's joined read makes the tick read the whole tree after it", async () => {
+    await model.toggle('a');
+    holdReads();
+    const created = await contents.newUntitled({
+      path: '',
+      type: 'directory'
+    });
+    await reads(1);
+    await drain();
+    expect(heldPaths).toEqual(['']);
+
+    const unfolding = model.toggle('b');
+    await reads(2);
+    expect(heldPaths).toEqual(['', 'b']);
+    await release(0, 1);
+    await reads(5);
+    expect(heldPaths).toEqual(['', 'b', '', 'a', 'b']);
+
+    heldReleases.slice(1).forEach(doRelease => doRelease());
+    await unfolding;
+    await drain();
+    expect(sorted()).toContain(created.path);
+    expect(sorted()).toContain('b/z.txt');
+  });
+
+  it('ACC-UNFOLD-215-TOGGLE-RESPONSE a rename answered during an unfold read is shown and not lost', async () => {
+    holdReads();
+    const unfolding = model.toggle('a');
+    await contents.rename('a/x.txt', 'a/0.txt');
+    await reads(3);
+    expect(heldPaths).toEqual(['a', '', 'a']);
+    await release(1, 3);
+    await release(0, 1);
+    await unfolding;
+    expect(sorted()).toEqual(['a', 'a/0.txt', 'a/y.txt', 'b', 'c.txt']);
+  });
+
+  it('ACC-UNFOLD-215-TOGGLE-RESPONSE fold then reopen with a create render keeps the folded rows unloaded', async () => {
+    await model.toggle('a');
+    await model.toggle('a');
+    holdReads();
+    const reopening = model.toggle('a');
+    await reads(1);
+    expect(heldPaths).toEqual(['a']);
+
+    (
+      contents.fileChanged as unknown as {
+        emit(change: Contents.IChangedArgs): void;
+      }
+    ).emit({
+      type: 'new',
+      oldValue: null,
+      newValue: row('new.txt', 'file')
+    });
+    await drain();
+    expect(sorted()).not.toContain('a/x.txt');
+    expect(sorted()).not.toContain('a/y.txt');
+    expect(sorted()).toContain('new.txt');
+
+    await release(0, heldReleases.length);
+    await reopening;
+    restoreGet?.();
+    restoreGet = null;
+    await drain(5);
+    expect(sorted()).toEqual(['a', 'a/x.txt', 'a/y.txt', 'b', 'c.txt']);
+  });
+
+  it('ACC-UNFOLD-215-TOGGLE-RESPONSE fold then reopen with a sibling unfold does not resurrect stale rows', async () => {
+    await model.toggle('a');
+    await model.toggle('a');
+    const signal = contents.fileChanged as unknown as {
+      emit(change: unknown): void;
+    };
+    const emit = signal.emit;
+    signal.emit = () => undefined;
+    await contents.delete('a/x.txt');
+    signal.emit = emit;
+
+    holdReads();
+    const reopening = model.toggle('a');
+    const sibling = model.toggle('b');
+    await reads(3);
+    expect(heldPaths).toEqual(['a', 'a', 'b']);
+    await release(0, heldReleases.length);
+    await Promise.all([reopening, sibling]);
+    restoreGet?.();
+    restoreGet = null;
+    await drain(5);
+    expect(sorted()).toEqual(['a', 'a/y.txt', 'b', 'b/z.txt', 'c.txt']);
+  });
+
+  for (const [failure, error] of [
+    ['404', { response: { status: 404 } }],
+    ['rejected', new Error('contents read failed')]
+  ] as const) {
+    it(`ACC-UNFOLD-215-TOGGLE-RESPONSE a failed ${failure} reopen leaves the folder folded without stale rows`, async () => {
+      await model.toggle('a');
+      await model.toggle('a');
+      const original = contents.get;
+      const rejecters: ((reason: unknown) => void)[] = [];
+      contents.get = ((
+        path: string,
+        options?: Parameters<typeof original>[1]
+      ) =>
+        path === 'a'
+          ? new Promise<Contents.IModel>((_resolve, reject) => {
+              rejecters.push(reject);
+            })
+          : original.call(contents, path, options)) as typeof original;
+      restoreGet = () => {
+        contents.get = original;
+      };
+      const reopening = model.toggle('a');
+      while (rejecters.length === 0) {
+        await tick();
+      }
+
+      (
+        contents.fileChanged as unknown as {
+          emit(change: Contents.IChangedArgs): void;
+        }
+      ).emit({
+        type: 'new',
+        oldValue: null,
+        newValue: row('new.txt', 'file')
+      });
+      await drain();
+      expect(sorted()).not.toContain('a/x.txt');
+      expect(sorted()).not.toContain('a/y.txt');
+      expect(sorted()).toContain('new.txt');
+
+      rejecters.splice(0).forEach(reject => reject(error));
+      await expect(reopening).resolves.toBeUndefined();
+      expect(model.isUnfolded('a')).toBe(false);
+      expect(sorted()).not.toContain('a/x.txt');
+      expect(sorted()).not.toContain('a/y.txt');
+      restoreGet();
+      restoreGet = null;
+      await model.toggle('a');
+      expect(sorted()).toEqual(['a', 'a/x.txt', 'a/y.txt', 'b', 'c.txt']);
+    });
+  }
 });

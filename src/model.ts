@@ -150,9 +150,11 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
 
   async toggle(path: string): Promise<void> {
     if (this._unfolded.delete(path)) {
+      this._loaded.delete(path);
       for (const other of Array.from(this._unfolded)) {
         if (isBelow(this._local(other), this._local(path))) {
           this._unfolded.delete(other);
+          this._loaded.delete(other);
         }
       }
       this._save();
@@ -162,7 +164,10 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
     }
     this._unfolded.add(path);
     this._save();
-    await this.refresh();
+    // A toggle during a create's read makes that poll tick read the whole tree; a failed read
+    // of the opened folder leaves it folded.
+    this._createTick = null;
+    await this._refreshTree(path, path);
   }
 
   /**
@@ -616,8 +621,12 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
   /**
    * Re-read the top folder and every visible unfolded folder; with `folder`, only that folder
    * and the visible unfolded folders not loaded yet, while the other folders keep their rows.
+   * With `openedFolder`, a failed read there removes it from the unfolded set, as a 404 does.
    */
-  private async _refreshTree(folder?: string): Promise<void> {
+  private async _refreshTree(
+    folder?: string,
+    openedFolder?: string
+  ): Promise<void> {
     if (this._navigation) {
       await this._navigation.catch(() => undefined);
     }
@@ -635,7 +644,10 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
         this._fetchUnfolded(
           folder === undefined
             ? visible
-            : visible.filter(path => path === folder || !this._loaded.has(path))
+            : visible.filter(
+                path => path === folder || !this._loaded.has(path)
+              ),
+          openedFolder
         )
       ]);
     } catch {
@@ -683,7 +695,8 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
   }
 
   private async _fetchUnfolded(
-    folders: string[]
+    folders: string[],
+    openedFolder?: string
   ): Promise<Map<string, Contents.IModel[]>> {
     const contents = this.manager.services.contents;
     const fetched = new Map<string, Contents.IModel[]>();
@@ -694,8 +707,12 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
           const model = await contents.get(folder, { content: true });
           fetched.set(folder, model.content);
         } catch (error) {
-          if ((error as { response?: Response }).response?.status === 404) {
+          if (
+            folder === openedFolder ||
+            (error as { response?: Response }).response?.status === 404
+          ) {
             this._unfolded.delete(folder);
+            this._loaded.delete(folder);
             removed = true;
           }
         }

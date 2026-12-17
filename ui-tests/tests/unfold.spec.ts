@@ -4,6 +4,8 @@
  */
 import { expect, IJupyterLabPageFixture, test } from '@jupyterlab/galata';
 import type { Locator } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'fs';
+import { join } from 'path';
 
 import {
   browserHandle,
@@ -12,6 +14,7 @@ import {
   COPY_ROUTE,
   dragRow,
   IRow,
+  onDisk,
   rowLocator,
   seedTree,
   SERVER_TIMEOUT,
@@ -1236,6 +1239,194 @@ test('ACC-UNFOLD-89-ANIMATE folding and unfolding animate the rows', async ({
       )
     )
   ).toEqual([]);
+});
+
+test('ACC-UNFOLD-215-TOGGLE-RESPONSE a 300-row folder shows the row busy at an unfold press, animates all rows and folds within 120 ms', async ({
+  page,
+  tmpPath
+}) => {
+  const folder = `${tmpPath}/many`;
+  const dir = await onDisk(page, folder);
+  mkdirSync(dir, { recursive: true });
+  for (let i = 0; i < 300; i++) {
+    writeFileSync(join(dir, `f${String(i).padStart(3, '0')}.txt`), 'x');
+  }
+  await page.filebrowser.refresh();
+  await rowLocator(page, folder);
+  await expect.poll(() => paths(page, tmpPath)).toEqual(['many']);
+
+  // A selected row keeps a visible busy ring while its contents are held.
+  const selectable = await rowLocator(page, folder);
+  await selectable.locator(TEXT).click();
+  await expect(selectable).toHaveClass(/jp-mod-selected/);
+
+  // Hold the folder's contents GET until the pending state has been observed.
+  let release!: () => void;
+  const held = new Promise<void>(resolve => (release = resolve));
+  let heldOnce = false;
+  await page.route(
+    url => decodeURIComponent(url.pathname).endsWith(`/api/contents/${folder}`),
+    async route => {
+      if (heldOnce || route.request().method() !== 'GET') {
+        return route.fallback();
+      }
+      heldOnce = true;
+      await Promise.race([
+        held,
+        new Promise<void>(resolve => setTimeout(resolve, 5000))
+      ]);
+      await route.fallback();
+    }
+  );
+
+  await page.evaluate(() => {
+    const state = window as any;
+    state.__animateLog = [];
+    state.__pressAt = 0;
+    document.addEventListener(
+      'mousedown',
+      () => {
+        state.__pressAt = performance.now();
+      },
+      true
+    );
+    const original = Element.prototype.animate;
+    Element.prototype.animate = function (
+      this: Element,
+      keyframes: any,
+      options: any
+    ) {
+      const animation = original.call(this, keyframes, options);
+      state.__animateLog.push({
+        node: this,
+        duration: options?.duration,
+        time: performance.now(),
+        playState: animation.playState
+      });
+      return animation;
+    };
+  });
+
+  await clickTriangle(page, folder);
+  await expect.poll(() => heldOnce).toBe(true);
+  const pressed = await rowLocator(page, folder);
+  await expect(pressed).toHaveClass(/jp-mod-selected/);
+  await expect(pressed.locator(TOGGLE)).toHaveClass(/jp-mod-busy/);
+  await expect(pressed.locator(TOGGLE)).not.toHaveClass(/jp-mod-expanded/);
+  await expect(pressed.locator(TEXT)).toHaveAttribute('aria-busy', 'true');
+  await expect(pressed.locator(TEXT)).toHaveAttribute('aria-expanded', 'false');
+  const ring = await pressed.evaluate((element, toggleSelector) => {
+    const toggle = element.querySelector(toggleSelector);
+    const after = toggle ? getComputedStyle(toggle, '::after') : null;
+    return {
+      borderTop: after?.borderTopColor ?? '',
+      rowBackground: getComputedStyle(element).backgroundColor
+    };
+  }, TOGGLE);
+  expect(ring.borderTop).not.toBe('');
+  expect(ring.rowBackground).not.toBe('rgba(0, 0, 0, 0)');
+  expect(ring.borderTop).not.toBe(ring.rowBackground);
+  expect(await paths(page, tmpPath)).toEqual(['many']);
+
+  release();
+  await page.unrouteAll({ behavior: 'wait' });
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            document.querySelectorAll(
+              '#filebrowser .jp-DirListing-content > .jp-DirListing-item'
+            ).length
+        ),
+      { timeout: SERVER_TIMEOUT }
+    )
+    .toBe(301);
+
+  const expand = await page.evaluate(() => {
+    const log: any[] = (window as any).__animateLog ?? [];
+    const rows = new Set<Element>();
+    let running = 0;
+    for (const entry of log) {
+      if (
+        entry.duration !== 160 ||
+        !entry.node?.parentElement?.classList.contains('jp-DirListing-content')
+      ) {
+        continue;
+      }
+      rows.add(entry.node);
+      if (entry.playState === 'running') {
+        running++;
+      }
+    }
+    return { rows: rows.size, running };
+  });
+  expect(expand).toEqual({ rows: 300, running: 300 });
+
+  const expanded = await rowLocator(page, folder);
+  await expect(expanded.locator(TOGGLE)).not.toHaveClass(/jp-mod-busy/);
+  expect(
+    await expanded
+      .locator(TEXT)
+      .evaluate(element => element.hasAttribute('aria-busy'))
+  ).toBe(false);
+  await expect(expanded.locator(TOGGLE)).toHaveClass(/jp-mod-expanded/);
+  await expect(expanded.locator(TEXT)).toHaveAttribute('aria-expanded', 'true');
+  await page.waitForTimeout(250);
+
+  await page.evaluate(() => {
+    (window as any).__animateLog.length = 0;
+  });
+  await clickTriangle(page, folder);
+  const fold = await page.evaluate(() => {
+    const state = window as any;
+    const log: any[] = (state.__animateLog ?? []).filter(
+      (entry: any) =>
+        entry.duration === 120 &&
+        entry.node?.classList?.contains('jp-DirListing-item')
+    );
+    const times = log.map((entry: any) => entry.time as number);
+    const nodes = new Set(log.map((entry: any) => entry.node));
+    const running = log.filter(
+      (entry: any) => entry.playState === 'running'
+    ).length;
+    const content = document.querySelector(
+      '#filebrowser .jp-DirListing-content'
+    );
+    const row = content?.querySelector(
+      ':scope > .jp-DirListing-item'
+    ) as HTMLElement | null;
+    const toggle = row?.querySelector('.jp-AdvancedFileBrowser-toggle');
+    const text = row?.querySelector('.jp-DirListing-itemText');
+    return {
+      press: state.__pressAt as number,
+      rows: nodes.size,
+      running,
+      first: times.length ? Math.min(...times) : 0,
+      last: times.length ? Math.max(...times) : 0,
+      expanded: toggle?.classList.contains('jp-mod-expanded') ?? null,
+      glyph: toggle?.textContent ?? null,
+      ariaExpanded: text?.getAttribute('aria-expanded') ?? null,
+      busy: toggle?.classList.contains('jp-mod-busy') ?? null
+    };
+  });
+  expect(fold.rows).toBe(300);
+  expect(fold.running).toBe(300);
+  expect(fold.press).toBeGreaterThan(0);
+  expect(fold.first - fold.press).toBeGreaterThanOrEqual(0);
+  expect(fold.last - fold.press).toBeLessThan(120);
+  expect(fold.last - fold.first).toBeLessThan(120);
+  expect(fold.expanded).toBe(false);
+  expect(fold.glyph).toBe('▸');
+  expect(fold.ariaExpanded).toBe('false');
+  expect(fold.busy).toBe(false);
+
+  await expect
+    .poll(() => paths(page, tmpPath), { timeout: SERVER_TIMEOUT })
+    .toEqual(['many']);
+  const folded = await rowLocator(page, folder);
+  await expect(folded.locator(TOGGLE)).not.toHaveClass(/jp-mod-expanded/);
+  await expect(folded.locator(TEXT)).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('DEF-UNFOLD-29-NOTOPCASCADE unfolding a folded top folder leaves the folders below it folded', async ({

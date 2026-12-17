@@ -266,6 +266,87 @@ describe('TreeFileBrowserModel symlink readiness', () => {
     ]);
     cleanups();
   });
+
+  it('ACC-UNFOLD-215-TOGGLE-RESPONSE an unfold whose symlink map is unchanged emits refreshed once', async () => {
+    const { model, listing, cleanups } = await setup(true);
+    const emissions: { pending: boolean; target: string | undefined }[] = [];
+    model.refreshed.connect(() =>
+      emissions.push({
+        pending: model.symlinkPending,
+        target: model.symlinkTarget('a/link.txt')
+      })
+    );
+    const resolvers = holdRequests();
+
+    const unfolding = model.toggle('a');
+    await waitFor(() => resolvers.length === 1);
+    await drain();
+    expect(emissions).toEqual([]);
+
+    resolvers[0]({ symlinks: {} });
+    await unfolding;
+    await drain();
+
+    expect(emissions).toEqual([{ pending: false, target: undefined }]);
+    update(listing);
+    expect(symlinkLines(titleOf(listing, 'a/link.txt'))).toEqual([]);
+    cleanups();
+  });
+
+  it('ACC-UNFOLD-215-TOGGLE-RESPONSE an unfold whose symlink map changes emits after the map is set and at onRunningChanged, with complete titles at the first', async () => {
+    const { model, listing, cleanups } = await setup(true);
+    const emissions: {
+      pending: boolean;
+      target: string | undefined;
+      title: string;
+    }[] = [];
+    const order: string[] = [];
+    const target = model as unknown as {
+      onRunningChanged: (sender: unknown, models: unknown) => void;
+    };
+    const running = target.onRunningChanged.bind(model);
+    target.onRunningChanged = (sender, models) => {
+      order.push('onRunningChanged');
+      running(sender, models);
+    };
+    model.refreshed.connect(() => {
+      order.push('refreshed');
+      update(listing);
+      emissions.push({
+        pending: model.symlinkPending,
+        target: model.symlinkTarget('a/link.txt'),
+        title: titleOf(listing, 'a/link.txt')
+      });
+    });
+    const resolvers = holdRequests();
+
+    const unfolding = model.toggle('a');
+    await waitFor(() => resolvers.length === 1);
+    await drain();
+    expect(emissions).toEqual([]);
+
+    resolvers[0]({ symlinks: { 'a/link.txt': '/target/a-link.txt' } });
+    await unfolding;
+    await drain();
+
+    expect(order).toEqual(['refreshed', 'onRunningChanged', 'refreshed']);
+    expect(emissions).toHaveLength(2);
+    expect(emissions[0].pending).toBe(false);
+    expect(emissions[0].target).toBe('/target/a-link.txt');
+    expect(symlinkLines(emissions[0].title)).toEqual([
+      'Symlink to: /target/a-link.txt'
+    ]);
+    expect(emissions[1].pending).toBe(false);
+    expect(emissions[1].target).toBe('/target/a-link.txt');
+    expect(symlinkLines(emissions[1].title)).toEqual([
+      'Symlink to: /target/a-link.txt'
+    ]);
+    update(listing);
+    expect(symlinkLines(titleOf(listing, 'a/link.txt'))).toEqual([
+      'Symlink to: /target/a-link.txt'
+    ]);
+    cleanups();
+  });
 });
 
 describe('TreeDirListing symlink readiness entry points', () => {

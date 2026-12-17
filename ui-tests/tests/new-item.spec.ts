@@ -798,12 +798,14 @@ test.describe('8 unfolded folders, one read per create', () => {
     mkdirSync(join(root, '0d'));
     writeFileSync(join(root, '0d', 'file.txt'), 'x');
     const browser = await browserHandle(page);
-    // The unfold re-reads the listing, so the poll's next refresh tick is 10 s away.
     await browser.evaluate(
       (b, folder) => b.model.toggle(folder),
       `${tmpPath}/0d`
     );
     await rowLocator(page, `${tmpPath}/0d/file.txt`);
+    // A toggle reads only the opened folder (ACC-UNFOLD-215), so refresh the whole tree
+    // here: the poll's next refresh tick is 10 s away and cannot read during the case.
+    await browser.evaluate(b => b.model.refresh());
     const path = `${tmpPath}/Untitled Folder`;
     // Not listed: another process wrote it; the next poll refresh shows it.
     writeFileSync(join(root, '0d', '0a.txt'), 'x');

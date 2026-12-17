@@ -2,6 +2,26 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.0.20] - 2026-12-17
+
+### Added
+
+- A folder triangle shows a busy ring and the row text carries `aria-busy` while an unfold reads the folder (ACC-UNFOLD-215-TOGGLE-RESPONSE)
+
+### Changed
+
+- Folding and unfolding start promptly: fold flips the triangle before the collapse animation, every row layout is measured in one read pass before the first animation write, and an unfold reads only the opened folder instead of the whole tree (ACC-UNFOLD-215-TOGGLE-RESPONSE)
+- A symbolic link row's `Symlink to:` tooltip line shows the end of a long target, `...` plus the last 50 characters ending at the target name, when the target's containing directory is longer than 50 characters; a shorter directory keeps the full target (ACC-TIPS-216-SYMLINK-END)
+
+### Fixed
+
+- A failed or 404 folder read clears the unfold busy state at once, even while a symlink lookup is in flight
+- A fold cancelled by a second press measures every row before reversing the collapse
+- A render during a running unfold expand keeps the 160 ms animation on the row that owns it across row-node reuse
+- A pending or failed unfold shows the closed folder icon, and a revealed folder takes the open icon after the stock render
+- The busy ring stays visible on a selected folder row
+- Folding a folder and reading it again re-reads its contents instead of reusing stale rows
+
 ## [1.0.19] - 2026-12-17
 
 ### Added

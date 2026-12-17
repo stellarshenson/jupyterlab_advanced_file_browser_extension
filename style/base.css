@@ -44,8 +44,42 @@
   cursor: pointer;
 }
 
+/* A folder whose rows are being read: the triangle becomes the design system's 14px busy ring */
+.jp-AdvancedFileBrowser-toggle.jp-mod-busy {
+  font-size: 0;
+  line-height: 0;
+}
+
+.jp-AdvancedFileBrowser-toggle.jp-mod-busy::after {
+  content: '';
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--jp-border-color2);
+  border-top-color: var(--jp-brand-color1);
+  border-radius: 50%;
+  animation: advanced-file-browser-spin 0.8s linear infinite;
+}
+
+@keyframes advanced-file-browser-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .jp-DirListing-item.jp-mod-selected .jp-AdvancedFileBrowser-toggle {
   color: inherit;
+}
+
+/* On a selected row the arc uses the inverse-font token, so it shows against the selected background */
+.jp-DirListing-item.jp-mod-selected
+  .jp-AdvancedFileBrowser-toggle.jp-mod-busy::after {
+  border-color: color-mix(
+    in srgb,
+    var(--jp-ui-inverse-font-color1) 35%,
+    transparent
+  );
+  border-top-color: var(--jp-ui-inverse-font-color1);
 }
 
 /* A row mid fold or unfold: the row's box shrinks, so its content must not overflow */

@@ -208,6 +208,14 @@ A triangle on each folder row folds or unfolds the folder in place as a tree; po
   - mechanism: 2026-11-20T13:21:52Z @kj a document visibilitychange listener refreshes every tracked file browser through the existing poll
   - log: 2026-11-20T13:21:52Z @kj added
   - log: 2026-11-20T13:21:59Z @kj closed
+- [x] `ACC-UNFOLD-215-TOGGLE-RESPONSE` **Fold and unfold start promptly with feedback** - HIGH; pressing a folder triangle gives feedback at once and starts the animation promptly: an unfold marks the row busy until its rows animate in, a fold animates at the press even with hundreds of rows, and an unfold reads only the folder it opens
+  - evidence: Galata ACC-UNFOLD-215-TOGGLE-RESPONSE passed in targeted runs and the full suite (run wf_eae0a10e-c1a: 234 passed, 1 flaky, 0 failed); Jest 228 includes unfold-toggle 24; pytest 144; adversarial review rounds 1-5 ended SHIP 0 findings (wf_f7663a8a-897)
+  - related: ACC-UNFOLD-89-ANIMATE
+  - related: DEF-UNFOLD-53-TOGGLE-STALL
+  - test: Galata: seed 300 files, hold the contents GET, press the triangle: row busy at the press, then 160 ms expand animation on all rows; fold starts within 120 ms; Jest: unfold reads only the opened folder
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-17T11:59:25Z @kj added
+  - log: 2026-12-17T15:48:35Z @kj closed
 
 ## Unfolding switch `SWITCH`
 
@@ -1255,13 +1263,14 @@ A hover tooltip on every file and folder row shows the item's details on more th
   - log: 2026-11-19T15:05:27Z @kj amended text "every file row and every folder row in the file browser, also inside an unfolded folder, shows a hover tooltip with the item's details on more than one line: the name, the full path and the last modified time, and for a file the size" -> "every file row and every folder row, also inside an unfolded folder, shows a hover tooltip with details on more than one line: the name, the containing directory as stock renders it (cut at 50 characters, ending with ...), the last modified time, and for a file the size"
   - log: 2026-11-19T15:24:21Z @kj edited evidence "Galata ui-tests/tests/tooltips.spec.ts ACC-TIPS-159-DETAILS every row tooltip shows name, path, modified time and file size passed in the full suite - 191 passed, 0 failed, 3 flaky, 3 skipped, tmp/workflows/folding-default-v1/logs/galata-full-3.log" -> "Galata ui-tests/tests/tooltips.spec.ts ACC-TIPS-159-DETAILS every row tooltip shows name, path, modified time and file size passed in the full suite - 193 passed, 0 failed, 1 flaky, 3 skipped, tmp/workflows/folding-default-v1/logs/final-galata.log"
   - log: 2026-12-16T21:47:29Z @kj edited text "every file row and every folder row, also inside an unfolded folder, shows a hover tooltip with details on more than one line: the name, the containing directory as stock renders it (cut at 50 characters, ending with ...), the last modified time, and for a file the size" -> "every file row and every folder row, also inside an unfolded folder, shows a hover tooltip with details on more than one line: the name, the path line (the containing directory, or the end of the path for a cut path per ACC-TIPS-214-PATH-END), the last modified time, and for a file the size"; test "Galata: hover a file row, a folder row and a row inside an unfolded folder; assert a tooltip with more than one line showing the name, the containing directory cut at 50 characters, the modified time and, for a file, the size" -> "Galata: hover a file row, a folder row and a row inside an unfolded folder; assert a tooltip with more than one line showing the name, the path line, the modified time and, for a file, the size"; reason: names the long-path rule now in ACC-TIPS-214-PATH-END
-- [x] `ACC-TIPS-213-SYMLINK-LOCATION` **Symlink tooltip shows the true location** - MEDIUM; the hover tooltip of a symlink row shows one more line with the true location of the symlink, the path it resolves to: `Symlink to: <path>`; a row that is not a symlink shows no such line
+- [x] `ACC-TIPS-213-SYMLINK-LOCATION` **Symlink tooltip shows the true location** - MEDIUM; the hover tooltip of a symlink row shows one more line with the true location of the symlink, the path it resolves to: `Symlink to: <path>`, or the end of that path for a target whose containing directory is longer than 50 characters per ACC-TIPS-216-SYMLINK-END; a row that is not a symlink shows no such line
   - evidence: Galata tooltips.spec.ts ACC-TIPS-213-SYMLINK-LOCATION passed in tmp/workflows/combined-review/logs/galata-tooltips-newitem-r3b.log (30 passed) and the full suite final-galata-chunk2.log (231 passed, 2 flaky, 6 skipped, 0 failed); pytest 144, Jest 188; review round 4 SHIP
   - test: Galata: seed a file and a symlink pointing at it, hover the symlink row; assert a `Symlink to: <target path>` line in the tooltip; hover the plain file; assert no such line
   - test-tags: FUNCTIONAL
   - log: 2026-12-16T20:50:58Z @kj added
   - log: 2026-12-17T09:10:42Z @kj closed: verified on the fresh build
   - log: 2026-12-17T09:14:08Z @kj review deferral resolved: a user-initiated sort during a pending symlink lookup waits for the lookup; refreshed-driven and change-event sorts stay immediate; combined round 4 SHIP 0 findings
+  - log: 2026-12-17T13:25:59Z @kj amended text "the hover tooltip of a symlink row shows one more line with the true location of the symlink, the path it resolves to: `Symlink to: <path>`; a row that is not a symlink shows no such line" -> "the hover tooltip of a symlink row shows one more line with the true location of the symlink, the path it resolves to: `Symlink to: <path>`, or the end of that path for a target whose containing directory is longer than 50 characters per ACC-TIPS-216-SYMLINK-END; a row that is not a symlink shows no such line"; reason: names the long-target shortening now in ACC-TIPS-216-SYMLINK-END
 - [x] `ACC-TIPS-214-PATH-END` **Long tooltip path shows the end** - MEDIUM; the Path line in the hover tooltip of a row whose containing directory is cut at 50 characters shows the end of the path, ending at the row name, not the beginning; a row whose path is not cut shows its Path line as before
   - evidence: Galata tooltips.spec.ts ACC-TIPS-214-PATH-END passed in tmp/workflows/combined-review/logs/galata-tooltips-newitem-r3b.log (30 passed) and the full suite final-galata-chunk2.log (231 passed, 2 flaky, 6 skipped, 0 failed); Jest 188; review round 4 SHIP
   - related: ACC-TIPS-159-DETAILS - the path line detail this criterion refines
@@ -1270,6 +1279,15 @@ A hover tooltip on every file and folder row shows the item's details on more th
   - log: 2026-12-16T21:25:55Z @kj added
   - log: 2026-12-16T21:47:26Z @kj edited text "the Path line in the hover tooltip of a row whose path is longer than 50 characters shows the end of the path, ending at the file name, not the beginning; a path of 50 characters or fewer shows as before" -> "the Path line in the hover tooltip of a row whose containing directory is cut at 50 characters shows the end of the path, ending at the row name, not the beginning; a row whose path is not cut shows its Path line as before"; test "Galata: seed a file in a deep folder with a path over 50 characters, hover the row; assert the Path line shows the end of the path ending at the file name and not the start of the path" -> "Galata: seed a file inside a deep folder so its containing directory exceeds 50 characters, hover the row; assert the Path line ends with the file name and shows the end of the path, not the start"; reason: narrowed to the stock cut threshold so the assertion matches what the tooltip shows
   - log: 2026-12-17T09:10:43Z @kj closed: verified on the fresh build
+- [x] `ACC-TIPS-216-SYMLINK-END` **Long symlink target shows the end** - MEDIUM; the Symlink to line of a symlink row whose target's containing directory is longer than 50 characters shows the end of the target, ending at the target name, as ... plus the last 50 characters; a target whose containing directory is 50 characters or fewer keeps the full target
+  - evidence: Galata ACC-TIPS-216-SYMLINK-END passed (tooltips 4 passed; full suite run wf_eae0a10e-c1a 234 passed, 0 failed); Jest symlink-tooltip 9 includes the 51-character and exact-50 cases; built chunk 742.5fe913080b3a334b.js has lastIndexOf('/')>50; adversarial round 5 SHIP (wf_f7663a8a-897)
+  - related: ACC-TIPS-213-SYMLINK-LOCATION
+  - related: ACC-TIPS-214-PATH-END
+  - related: DEF-TIPS-54-SYMLINK-TAIL
+  - test: Galata: seed a symlink whose target's containing directory exceeds 50 characters and hover its row; assert the Symlink to line shows ... plus the last 50 characters ending at the target name; a short target keeps the full path
+  - test-tags: UNIT, FUNCTIONAL
+  - log: 2026-12-17T13:25:54Z @kj added
+  - log: 2026-12-17T15:48:35Z @kj closed
 
 ## Copy progress `COPY`
 

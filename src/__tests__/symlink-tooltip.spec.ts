@@ -15,6 +15,51 @@ describe('symlinkTooltip', () => {
     });
   });
 
+  it('ACC-TIPS-216-SYMLINK-END shortens a long target to ... plus its last 50 characters ending at the target name', () => {
+    const target = `/tmp/${'d'.repeat(60)}/long-target.txt`;
+    const dir = target.slice(0, target.lastIndexOf('/'));
+    expect(dir.length).toBeGreaterThan(50);
+    const end = `...${target.slice(-50)}`;
+    expect(end.endsWith('/long-target.txt')).toBe(true);
+    expect(symlinkTooltip(stock, target, undefined, trans)).toEqual({
+      title: `${stock}\nSymlink to: ${end}`,
+      line: `Symlink to: ${end}`
+    });
+  });
+
+  it('keeps the full target when the containing directory is exactly 50 characters', () => {
+    const target = `/${'d'.repeat(49)}/target.txt`;
+    expect(target.slice(0, target.lastIndexOf('/'))).toHaveLength(50);
+    expect(symlinkTooltip(stock, target, undefined, trans)).toEqual({
+      title: `${stock}\nSymlink to: ${target}`,
+      line: `Symlink to: ${target}`
+    });
+  });
+
+  it('shortens the target when the containing directory is 51 characters', () => {
+    const target = `/${'d'.repeat(50)}/target.txt`;
+    expect(target.slice(0, target.lastIndexOf('/'))).toHaveLength(51);
+    const end = `...${target.slice(-50)}`;
+    expect(symlinkTooltip(stock, target, undefined, trans)).toEqual({
+      title: `${stock}\nSymlink to: ${end}`,
+      line: `Symlink to: ${end}`
+    });
+  });
+
+  it('ACC-TIPS-216-SYMLINK-END replaces the line across long and short target changes on a re-render', () => {
+    const longTarget = `/tmp/${'d'.repeat(60)}/b.txt`;
+    const longLine = `Symlink to: ...${longTarget.slice(-50)}`;
+    const first = symlinkTooltip(stock, longTarget, undefined, trans);
+    expect(first).toEqual({ title: `${stock}\n${longLine}`, line: longLine });
+    const second = symlinkTooltip(first.title, '/tmp/b.txt', first.line, trans);
+    expect(second).toEqual({
+      title: `${stock}\nSymlink to: /tmp/b.txt`,
+      line: 'Symlink to: /tmp/b.txt'
+    });
+    const third = symlinkTooltip(second.title, longTarget, second.line, trans);
+    expect(third).toEqual({ title: `${stock}\n${longLine}`, line: longLine });
+  });
+
   it('leaves a row that is not a symlink byte for byte unchanged', () => {
     expect(symlinkTooltip(stock, undefined, undefined, trans)).toEqual({
       title: stock,
@@ -125,6 +170,18 @@ describe('TreeDirListing symlink tooltip with a running kernel', () => {
       expect(lines(title, 'Kernel:')).toEqual(['Kernel: python3']);
       expect(lines(title, 'Symlink to:')).toEqual(['Symlink to: /tmp/c.txt']);
     }
+
+    const longTarget = `/tmp/${'d'.repeat(60)}/long.txt`;
+    targets.set('link.txt', longTarget);
+    expect(lines(render(row('link.txt')), 'Symlink to:')).toEqual([
+      `Symlink to: ...${longTarget.slice(-50)}`
+    ]);
+    targets.set('link.txt', '/tmp/short.txt');
+    expect(lines(render(row('link.txt')), 'Symlink to:')).toEqual([
+      'Symlink to: /tmp/short.txt'
+    ]);
+    targets.delete('link.txt');
+    expect(lines(render(row('link.txt')), 'Symlink to:')).toEqual([]);
     listing.dispose();
     node.remove();
   });

@@ -38,6 +38,14 @@ function expectedPath(dir: string, path: string): string {
 }
 
 /**
+ * The value of the `Symlink to: ` line for `target`: the target path, or when its
+ * containing directory is longer than 50 characters, `...` and its last 50 characters.
+ */
+function expectedTarget(target: string): string {
+  return expectedPath(target.slice(0, target.lastIndexOf('/')), target);
+}
+
+/**
  * Hover the row `path` and return the lines of its title attribute, waiting until the
  * render has written a title of more than one line.
  */
@@ -126,7 +134,7 @@ test('ACC-TIPS-213-SYMLINK-LOCATION the tooltip of a symlink row shows the targe
   await page.filebrowser.refresh();
 
   const lines = await expectHoveredTitleLines(page, `${tmpPath}/link.txt`);
-  expect(lines).toContain(`Symlink to: ${target}`);
+  expect(lines).toContain(`Symlink to: ${expectedTarget(target)}`);
 
   for (const path of [`${tmpPath}/b.txt`, `${tmpPath}/a`]) {
     const plain = await expectHoveredTitleLines(page, path);
@@ -135,4 +143,37 @@ test('ACC-TIPS-213-SYMLINK-LOCATION the tooltip of a symlink row shows the targe
       `symlink lines of ${path}`
     ).toEqual([]);
   }
+});
+
+test('ACC-TIPS-216-SYMLINK-END long symlink target shows the end and a short target keeps the full path', async ({
+  page,
+  tmpPath
+}) => {
+  const longTarget = await onDisk(page, `${tmpPath}/b.txt`);
+  const shortTarget = '/etc/hostname';
+  symlinkSync(longTarget, await onDisk(page, `${tmpPath}/long-link.txt`));
+  symlinkSync(shortTarget, await onDisk(page, `${tmpPath}/short-link.txt`));
+  await page.filebrowser.refresh();
+
+  const longDir = longTarget.slice(0, longTarget.lastIndexOf('/'));
+  expect(longDir.length).toBeGreaterThan(50);
+  const longLines = await expectHoveredTitleLines(
+    page,
+    `${tmpPath}/long-link.txt`
+  );
+  const longLine = lineValue(longLines, 'Symlink to: ');
+  expect(longLine, `the symlink line of ${tmpPath}/long-link.txt`).toBe(
+    `...${longTarget.slice(-50)}`
+  );
+  expect(longLine?.endsWith('b.txt')).toBe(true);
+  expect(longLine).not.toBe(longTarget);
+
+  const shortLines = await expectHoveredTitleLines(
+    page,
+    `${tmpPath}/short-link.txt`
+  );
+  expect(
+    lineValue(shortLines, 'Symlink to: '),
+    `the symlink line of ${tmpPath}/short-link.txt`
+  ).toBe(shortTarget);
 });

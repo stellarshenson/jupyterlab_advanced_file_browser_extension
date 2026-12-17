@@ -28,7 +28,7 @@ pip install jupyterlab_advanced_file_browser_extension
   ![Column header menu](.resources/screenshot-header-menu.png)
 
 - **New items in place** - A new folder, file or notebook shows in its sorted place as soon as the server creates it
-- **Row tooltips** - Hover a file or folder row for its name, path, last modified time and, for a file, the size. A symbolic link row adds a `Symlink to:` line with the path it resolves to, and a path whose containing directory is longer than 50 characters shows its end, ending at the row name
+- **Row tooltips** - Hover a file or folder row for its name, path, last modified time and, for a file, the size. A symbolic link row adds a `Symlink to:` line with the target path it resolves to, or its end ending at the target name when the target's containing directory is longer than 50 characters; the Path line of a row whose containing directory is longer than 50 characters shows its end, ending at the row name
 - **Open in Terminal** - Right-click a file or the empty area of the listing to open a terminal in that folder
 - **Breadcrumb menu** - Right-click a folder name in the breadcrumbs for Open in Terminal, Copy Path, Open and, with `@jlab-enhanced/favorites`, Add to Favourite
 - **Path drag-and-drop** - Drag files, folders or a breadcrumb onto a terminal, an editor or a notebook to insert the path. A terminal takes several paths in one drop; a Python file or a Python notebook code cell receives a quoted string or a `pathlib` expression

@@ -29,6 +29,7 @@ const GUIDE_CLASS = 'jp-AdvancedFileBrowser-guide';
 const TOGGLE_CLASS = 'jp-AdvancedFileBrowser-toggle';
 const SPACER_CLASS = 'jp-AdvancedFileBrowser-toggleSpacer';
 const EXPANDED_CLASS = 'jp-mod-expanded';
+const BUSY_CLASS = 'jp-mod-busy';
 const ANIMATING_CLASS = 'jp-AdvancedFileBrowser-animating';
 /** The motion runs under every system setting; no prefers-reduced-motion query is read. */
 const EXPAND_MS = 160;
@@ -90,6 +91,8 @@ export function treeOrder(
  * The stock tooltip `title` with the symlink line set: one `Symlink to: <target>`
  * line for a symlink row, none for any other row, replacing the `previous` line an
  * earlier render appended so a re-render neither doubles nor keeps a stale line.
+ * A target whose containing directory is longer than 50 characters shows `...` and
+ * the last 50 characters of the target, ending at the target name.
  */
 export function symlinkTooltip(
   title: string,
@@ -107,7 +110,9 @@ export function symlinkTooltip(
   if (target === undefined) {
     return { title: lines.join('\n'), line: undefined };
   }
-  const line = trans.__('Symlink to: %1', target);
+  const shown =
+    target.lastIndexOf('/') > 50 ? `...${target.slice(-50)}` : target;
+  const line = trans.__('Symlink to: %1', shown);
   lines.push(line);
   return { title: lines.join('\n'), line };
 }
@@ -186,6 +191,7 @@ export class TreeDirListing extends DirListing {
     // The stock selectItemByName and the post-rename selection both call this member.
     this._internals._selectItemByName = (name, focus = false, force = false) =>
       this._selectMatch(this.model.path, name, focus, force);
+    this.model.pathChanged.connect(this._onModelPathChanged, this);
   }
 
   get model(): TreeFileBrowserModel {
@@ -415,7 +421,13 @@ export class TreeDirListing extends DirListing {
   }
 
   dispose(): void {
+    this.model.pathChanged.disconnect(this._onModelPathChanged, this);
+    this._clearPendingReveals();
     this._stopFold(true);
+    for (const { animation } of this._expanding.values()) {
+      animation.cancel();
+    }
+    this._expanding.clear();
     super.dispose();
   }
 
@@ -621,6 +633,7 @@ export class TreeDirListing extends DirListing {
     if (sizeOnly) {
       return;
     }
+    this._reconcileExpanding(items, nodes);
     const running = new Set(
       Array.from(this.model.sessions(), session => session.path)
     );
@@ -633,11 +646,7 @@ export class TreeDirListing extends DirListing {
         return;
       }
       this._applyRowTitle(node, item, trans, running.has(item.path));
-      this._decorate(node, item, unfolding);
-      const open =
-        unfolding &&
-        item.type === 'directory' &&
-        this.model.isUnfolded(item.path);
+      const open = this._decorate(node, item, unfolding);
       const previous = this._icons.get(node);
       this._icons.set(node, { item, open });
       if (open || previous?.open) {
@@ -828,10 +837,17 @@ export class TreeDirListing extends DirListing {
     node: HTMLElement,
     item: Contents.IModel,
     unfolding: boolean
-  ): void {
+  ): boolean {
     const name = node.querySelector<HTMLElement>(`.${ITEM_NAME_CLASS}`);
     if (!name) {
-      return;
+      // A rename editor replaces the name node; the row must not keep a busy look.
+      node
+        .querySelector<HTMLElement>(`.${TOGGLE_CLASS}`)
+        ?.classList.remove(BUSY_CLASS);
+      node
+        .querySelector<HTMLElement>(`.${ITEM_TEXT_CLASS}`)
+        ?.removeAttribute('aria-busy');
+      return false;
     }
     if (!unfolding) {
       name
@@ -839,10 +855,10 @@ export class TreeDirListing extends DirListing {
           `.${INDENT_CLASS}, .${TOGGLE_CLASS}, .${SPACER_CLASS}`
         )
         .forEach(element => element.remove());
-      node
-        .querySelector<HTMLElement>(`.${ITEM_TEXT_CLASS}`)
-        ?.removeAttribute('aria-expanded');
-      return;
+      const text = node.querySelector<HTMLElement>(`.${ITEM_TEXT_CLASS}`);
+      text?.removeAttribute('aria-expanded');
+      text?.removeAttribute('aria-busy');
+      return false;
     }
 
     let indent = name.firstElementChild as HTMLElement | null;
@@ -871,24 +887,33 @@ export class TreeDirListing extends DirListing {
       indent.after(marker);
     }
     const isFolder = item.type === 'directory';
-    // A folder under a pending fold reads folded, so a render does not flip its glyph back.
+    // A folder under a pending fold or reveal reads folded, so a render does not flip its glyph back.
+    const pending = isFolder && this._pendingReveals.has(item.path);
     const expanded =
       isFolder &&
       this.model.isUnfolded(item.path) &&
-      item.path !== this._pendingFold;
+      item.path !== this._pendingFold &&
+      !pending;
     // The stock renderer gives this node role=button when its row is focused.
     const text = node.querySelector<HTMLElement>(`.${ITEM_TEXT_CLASS}`);
+    if (pending) {
+      text?.setAttribute('aria-busy', 'true');
+    } else {
+      text?.removeAttribute('aria-busy');
+    }
     if (isFolder) {
       text?.setAttribute('aria-expanded', expanded ? 'true' : 'false');
     } else {
       text?.removeAttribute('aria-expanded');
     }
     marker.className = isFolder ? TOGGLE_CLASS : SPACER_CLASS;
+    marker.classList.toggle(BUSY_CLASS, pending);
     marker.classList.toggle(EXPANDED_CLASS, expanded);
     const glyph = isFolder ? (expanded ? '▾' : '▸') : '';
     if (marker.textContent !== glyph) {
       marker.textContent = glyph;
     }
+    return expanded;
   }
 
   /**
@@ -913,9 +938,23 @@ export class TreeDirListing extends DirListing {
     if (!row || row.item.type !== 'directory') {
       return;
     }
+    if (this._pendingReveals.has(path)) {
+      // A second press cancels the pending unfold; the folder then folds as the model has it.
+      this._pendingReveals.delete(path);
+      this._decorate(row.node, row.item, true);
+    }
     if (!this.model.isUnfolded(path)) {
-      this._pendingReveal = path;
-      void this.model.toggle(path);
+      this._pendingReveals.add(path);
+      this._decorate(row.node, row.item, true);
+      void this.model.toggle(path).then(
+        async () => {
+          if (this.model.isUnfolded(path)) {
+            await this.model.whenSymlinksReady();
+          }
+          this._settleReveal(path, true);
+        },
+        () => this._settleReveal(path, false)
+      );
       return;
     }
     const rows = this._block(row.index, this.model.depth(path));
@@ -923,13 +962,15 @@ export class TreeDirListing extends DirListing {
       void this.model.toggle(path);
       return;
     }
+    // Measure every row before the first write, so each read sees the settled layout once.
+    const naturals = rows.map(({ node }) => this._natural(node));
     this._pendingFold = path;
-    this._foldAnimations = rows.map(node => {
-      const { animation, natural } = this._collapse(node);
-      return { animation, node, natural };
-    });
-    // The triangle turns at the press; _decorate reads the pending fold.
+    // The triangle turns in the write pass, before the first collapse animation.
     this._decorate(row.node, row.item, true);
+    this._foldAnimations = rows.map(({ node }, i) => {
+      const natural = naturals[i];
+      return { animation: this._collapse(node, natural), node, natural };
+    });
     Promise.all(
       this._foldAnimations.map(({ animation }) => animation.finished)
     ).then(
@@ -944,6 +985,54 @@ export class TreeDirListing extends DirListing {
     );
   }
 
+  /** Clear every pending reveal, redecorating the rows still in the listing. */
+  private _clearPendingReveals(): void {
+    const paths = Array.from(this._pendingReveals);
+    this._pendingReveals.clear();
+    for (const path of paths) {
+      const row = this._row(path);
+      if (row) {
+        this._decorate(row.node, row.item, this.model.unfolding);
+      }
+    }
+  }
+
+  /**
+   * Clear a pending reveal when its toggle settles without rows to animate:
+   * the read failed, the folder is empty or filtered, or its row left the
+   * listing. Rows that arrived without a consuming render are revealed here.
+   */
+  private _settleReveal(path: string, ok: boolean): void {
+    if (!this._pendingReveals.has(path)) {
+      return;
+    }
+    const row = this._row(path);
+    if (
+      ok &&
+      row &&
+      this.model.isUnfolded(path) &&
+      this._block(row.index, this.model.depth(path)).length > 0
+    ) {
+      // Rows exist but no render consumed them yet: reveal through the same path.
+      this._revealReady([path]);
+      return;
+    }
+    this._pendingReveals.delete(path);
+    if (row) {
+      this._decorate(row.node, row.item, this.model.unfolding);
+      this._icons.set(row.node, {
+        item: row.item,
+        open: this.model.unfolding && this.model.isUnfolded(path)
+      });
+      // Queued after the renderer's own icon frame, so the icon state is painted last.
+      requestAnimationFrame(() => this._paintIcons([row.node]));
+    }
+  }
+
+  private _onModelPathChanged(): void {
+    this._clearPendingReveals();
+  }
+
   /**
    * End a pending fold: apply it at once, or animate its rows back to their
    * natural layout when the same folder is pressed again.
@@ -953,37 +1042,47 @@ export class TreeDirListing extends DirListing {
     const entries = this._foldAnimations;
     this._pendingFold = null;
     this._foldAnimations = [];
-    for (const { animation, node, natural } of entries) {
-      if (apply) {
+    if (!apply) {
+      // Measure every row while its collapse still applies, then animate every row back.
+      const starts = entries.map(({ node }) => {
+        const { paddingTop, paddingBottom, opacity } = getComputedStyle(node);
+        return {
+          height: node.getBoundingClientRect().height,
+          paddingTop,
+          paddingBottom,
+          opacity
+        };
+      });
+      entries.forEach(({ animation, node, natural }, i) => {
+        const start = starts[i];
         animation.cancel();
-        node.classList.remove(ANIMATING_CLASS);
-        continue;
-      }
-      // Measure the row while the collapse still applies, then animate it back.
-      const { paddingTop, paddingBottom, opacity } = getComputedStyle(node);
-      const height = node.getBoundingClientRect().height;
-      animation.cancel();
-      const back = node.animate(
-        [
-          {
-            height: `${height}px`,
-            paddingTop,
-            paddingBottom,
-            opacity
-          },
-          {
-            height: `${natural.height}px`,
-            paddingTop: natural.paddingTop,
-            paddingBottom: natural.paddingBottom,
-            opacity: 1
-          }
-        ],
-        { duration: COLLAPSE_MS, easing: EASING }
-      );
-      const done = (): void => node.classList.remove(ANIMATING_CLASS);
-      back.finished.then(done, done);
+        const back = node.animate(
+          [
+            {
+              height: `${start.height}px`,
+              paddingTop: start.paddingTop,
+              paddingBottom: start.paddingBottom,
+              opacity: start.opacity
+            },
+            {
+              height: `${natural.height}px`,
+              paddingTop: natural.paddingTop,
+              paddingBottom: natural.paddingBottom,
+              opacity: 1
+            }
+          ],
+          { duration: COLLAPSE_MS, easing: EASING }
+        );
+        const done = (): void => node.classList.remove(ANIMATING_CLASS);
+        back.finished.then(done, done);
+      });
+      return;
     }
-    if (apply && path !== null) {
+    for (const { animation, node } of entries) {
+      animation.cancel();
+      node.classList.remove(ANIMATING_CLASS);
+    }
+    if (path !== null) {
       void this.model.toggle(path);
     }
   }
@@ -997,20 +1096,58 @@ export class TreeDirListing extends DirListing {
       // The applied fold's render: the collapsed rows are gone or reused for others.
       this._stopFold(true);
     }
-    const reveal = this._pendingReveal;
-    if (reveal === null) {
+    if (!this.model.unfolding) {
+      this._pendingReveals.clear();
       return;
     }
-    const row = this._row(reveal);
-    if (!row) {
-      // Keep it for the render that follows the folder's fetch.
-      return;
-    }
-    this._pendingReveal = null;
-    if (this.model.isUnfolded(reveal)) {
-      for (const node of this._block(row.index, this.model.depth(reveal))) {
-        this._expand(node);
+    this._revealReady(this._pendingReveals);
+  }
+
+  /**
+   * Reveal the pending folders whose rows are in the painted listing: measure
+   * every row across all ready blocks first, then clear their pending states,
+   * turn their triangles and animate every row in one write pass.
+   */
+  private _revealReady(paths: Iterable<string>): void {
+    type Row = { item: Contents.IModel; node: HTMLElement; index: number };
+    type Child = { node: HTMLElement; path: string };
+    const ready: { path: string; row: Row; rows: Child[] }[] = [];
+    for (const path of paths) {
+      if (!this._pendingReveals.has(path) || !this.model.isUnfolded(path)) {
+        continue;
       }
+      const row = this._row(path);
+      if (!row) {
+        continue;
+      }
+      const rows = this._block(row.index, this.model.depth(path));
+      if (rows.length > 0) {
+        ready.push({ path, row, rows });
+      }
+    }
+    if (!ready.length) {
+      return;
+    }
+    // Measure every row before the first write, so each read sees the settled layout once.
+    const naturals = ready.map(({ rows }) =>
+      rows.map(({ node }) => this._natural(node))
+    );
+    for (const { path } of ready) {
+      this._pendingReveals.delete(path);
+    }
+    const repaint: HTMLElement[] = [];
+    ready.forEach(({ row, rows }, i) => {
+      // The triangle turns and the busy look leaves in the write pass.
+      this._decorate(row.node, row.item, true);
+      this._icons.set(row.node, { item: row.item, open: true });
+      repaint.push(row.node);
+      rows.forEach(({ node, path: child }, j) =>
+        this._expand(node, child, naturals[i][j])
+      );
+    });
+    if (repaint.length) {
+      // Queued after the renderer's own icon frame, so the open icon is painted last.
+      requestAnimationFrame(() => this._paintIcons(repaint));
     }
   }
 
@@ -1028,16 +1165,19 @@ export class TreeDirListing extends DirListing {
       : { item: _sortedItems[index], node, index };
   }
 
-  /** The painted rows below `index` until the next row at `depth` or less. */
-  private _block(index: number, depth: number): HTMLElement[] {
+  /** The painted rows below `index` until the next row at `depth` or less, with their item paths. */
+  private _block(
+    index: number,
+    depth: number
+  ): { node: HTMLElement; path: string }[] {
     const { _items, _sortedItems } = this._internals;
-    const rows: HTMLElement[] = [];
+    const rows: { node: HTMLElement; path: string }[] = [];
     for (let i = index + 1; i < _sortedItems.length; i++) {
       if (this.model.depth(_sortedItems[i].path) <= depth) {
         break;
       }
       if (_items[i]) {
-        rows.push(_items[i]);
+        rows.push({ node: _items[i], path: _sortedItems[i].path });
       }
     }
     return rows;
@@ -1053,16 +1193,12 @@ export class TreeDirListing extends DirListing {
   }
 
   /**
-   * Collapse a row to no height and no opacity; the effect holds that layout
-   * until the model's render removes the row.
+   * Collapse a row to no height and no opacity from its stored natural layout;
+   * the effect holds that layout until the model's render removes the row.
    */
-  private _collapse(node: HTMLElement): {
-    animation: Animation;
-    natural: INaturalRow;
-  } {
-    const natural = this._natural(node);
+  private _collapse(node: HTMLElement, natural: INaturalRow): Animation {
     node.classList.add(ANIMATING_CLASS);
-    const animation = node.animate(
+    return node.animate(
       [
         {
           height: `${natural.height}px`,
@@ -1074,12 +1210,10 @@ export class TreeDirListing extends DirListing {
       ],
       { duration: COLLAPSE_MS, easing: EASING, fill: 'forwards' }
     );
-    return { animation, natural };
   }
 
   /** Animate a revealed row from the collapsed layout to its measured layout. */
-  private _expand(node: HTMLElement): void {
-    const natural = this._natural(node);
+  private _expand(node: HTMLElement, path: string, natural: INaturalRow): void {
     node.classList.add(ANIMATING_CLASS);
     const animation = node.animate(
       [
@@ -1093,8 +1227,43 @@ export class TreeDirListing extends DirListing {
       ],
       { duration: EXPAND_MS, easing: EASING }
     );
-    const done = (): void => node.classList.remove(ANIMATING_CLASS);
+    this._expanding.set(path, { node, natural, animation });
+    const done = (): void => {
+      if (this._expanding.get(path)?.animation !== animation) {
+        return;
+      }
+      node.classList.remove(ANIMATING_CLASS);
+      this._expanding.delete(path);
+    };
     animation.finished.then(done, done);
+  }
+
+  /**
+   * Keep every running expand on the node now showing its item: stock row reuse
+   * moves a node to another item when a later render inserts rows above it.
+   */
+  private _reconcileExpanding(
+    items: Contents.IModel[],
+    nodes: HTMLElement[]
+  ): void {
+    const moved: { path: string; node: HTMLElement; natural: INaturalRow }[] =
+      [];
+    for (const [path, entry] of Array.from(this._expanding)) {
+      const index = items.findIndex(item => item.path === path);
+      const node = index === -1 ? undefined : nodes[index];
+      if (node === entry.node) {
+        continue;
+      }
+      entry.animation.cancel();
+      entry.node.classList.remove(ANIMATING_CLASS);
+      this._expanding.delete(path);
+      if (node) {
+        moved.push({ path, node, natural: entry.natural });
+      }
+    }
+    for (const { path, node, natural } of moved) {
+      this._expand(node, path, natural);
+    }
   }
 
   /**
@@ -1139,12 +1308,16 @@ export class TreeDirListing extends DirListing {
   private _appliedSortState: DirListing.ISortState | null = null;
   private _orderedItems: Contents.IModel[] | null = null;
   private _pendingFold: string | null = null;
-  private _pendingReveal: string | null = null;
+  private _pendingReveals = new Set<string>();
   private _foldAnimations: {
     animation: Animation;
     node: HTMLElement;
     natural: INaturalRow;
   }[] = [];
+  private _expanding = new Map<
+    string,
+    { node: HTMLElement; natural: INaturalRow; animation: Animation }
+  >();
   private _icons = new WeakMap<
     HTMLElement,
     { item: Contents.IModel; open: boolean }
