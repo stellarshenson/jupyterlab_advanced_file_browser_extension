@@ -1,5 +1,8 @@
 // Paste ends in transfer, the copy and move job of copyDialog; these tests observe that seam.
 jest.mock('../copyDialog', () => ({ transfer: jest.fn() }));
+jest.mock('../request', () => ({
+  requestAPI: jest.fn().mockResolvedValue({ symlinks: {} })
+}));
 
 import * as dialog from '@jupyterlab/apputils/lib/dialog';
 import { PathExt } from '@jupyterlab/coreutils';
@@ -488,6 +491,7 @@ describe('TreeFileBrowserModel', () => {
 
       answer({ type: 'new', oldValue: null, newValue: row('a/b.txt', 'file') });
       answer({ type: 'new', oldValue: null, newValue: row('aa', 'directory') });
+      await drain();
 
       expect(paths(listing.sortedItems())).toEqual([
         'a',
@@ -513,6 +517,7 @@ describe('TreeFileBrowserModel', () => {
         oldValue: { path: 'a/y.txt' },
         newValue: row('a/w.txt', 'file')
       });
+      await drain();
 
       expect(paths(listing.sortedItems())).toEqual([
         'a',
@@ -805,6 +810,7 @@ describe('TreeFileBrowserModel', () => {
         oldValue: { path: 'b.txt' },
         newValue: row('0.txt', 'file')
       });
+      await drain();
 
       expect(paths(listing.sortedItems())).toEqual([
         'a',

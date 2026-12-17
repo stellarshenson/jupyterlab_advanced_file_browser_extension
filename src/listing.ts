@@ -11,6 +11,7 @@ import { showErrorMessage } from '@jupyterlab/apputils';
 import { PageConfig, PathExt } from '@jupyterlab/coreutils';
 import { DirListing, FileBrowser } from '@jupyterlab/filebrowser';
 import type { Contents } from '@jupyterlab/services';
+import type { TranslationBundle } from '@jupyterlab/translation';
 import { classes, LabIcon } from '@jupyterlab/ui-components';
 import { ElementExt } from '@lumino/domutils';
 import type { Drag } from '@lumino/dragdrop';
@@ -86,6 +87,58 @@ export function treeOrder(
 }
 
 /**
+ * The stock tooltip `title` with the symlink line set: one `Symlink to: <target>`
+ * line for a symlink row, none for any other row, replacing the `previous` line an
+ * earlier render appended so a re-render neither doubles nor keeps a stale line.
+ */
+export function symlinkTooltip(
+  title: string,
+  target: string | undefined,
+  previous: string | undefined,
+  trans: TranslationBundle
+): { title: string; line: string | undefined } {
+  let lines = title.split('\n');
+  if (previous !== undefined) {
+    const index = lines.lastIndexOf(previous);
+    if (index !== -1) {
+      lines = [...lines.slice(0, index), ...lines.slice(index + 1)];
+    }
+  }
+  if (target === undefined) {
+    return { title: lines.join('\n'), line: undefined };
+  }
+  const line = trans.__('Symlink to: %1', target);
+  lines.push(line);
+  return { title: lines.join('\n'), line };
+}
+
+/**
+ * The stock tooltip `title` with a cut Path line replaced by the end of `path`:
+ * `...` and the last 50 characters, ending at the row name. A row whose containing
+ * directory is not cut, or that has no Path line, is unchanged.
+ */
+export function pathEndTooltip(
+  title: string,
+  path: string,
+  trans: TranslationBundle
+): string {
+  const dirname = PathExt.dirname(path);
+  if (dirname.length <= 50) {
+    return title;
+  }
+  const stockLine = `${trans.__('\nPath: %1', dirname.slice(0, 50))}...`;
+  const index = title.indexOf(stockLine);
+  if (index === -1) {
+    return title;
+  }
+  return (
+    title.slice(0, index) +
+    trans.__('\nPath: %1', `...${path.slice(-50)}`) +
+    title.slice(index + stockLine.length)
+  );
+}
+
+/**
  * The paths that lie below no other path of the list, so an action on a folder
  * does not act on its own rows a second time.
  */
@@ -104,6 +157,9 @@ interface IListingInternals {
   _focusIndex: number;
   _selectTimer: number;
   _sortNotebooksFirst: boolean;
+  _sortState: DirListing.ISortState;
+  _lastRenderedState: WeakMap<HTMLElement, string>;
+  _renderer: { _lastRenderedState?: WeakMap<HTMLElement, string> };
   _focusItem(index: number): void;
   _selectItem(index: number, keepExisting: boolean, focus?: boolean): void;
   _selectItemByName(
@@ -142,7 +198,16 @@ export class TreeDirListing extends DirListing {
 
   set itemOrder(value: ItemOrder | null) {
     this._itemOrder = value;
-    this.sort(this.sortState);
+    this.sort(this._pendingSort ?? this.sortState);
+  }
+
+  get sortState(): DirListing.ISortState {
+    // While the gate holds a pending sort, the shown state is the last applied one.
+    return this.model.symlinkPending &&
+      this._pendingSort !== null &&
+      this._appliedSortState !== null
+      ? this._appliedSortState
+      : this._internals._sortState;
   }
 
   sort(state: DirListing.ISortState): void {
@@ -150,6 +215,54 @@ export class TreeDirListing extends DirListing {
       this.update();
       return;
     }
+    const pending = this._pendingSort;
+    const resort = pending !== null && state === this.sortState;
+    if (resort) {
+      // A stock re-sort passes the shown state; the pending sort is the newest request.
+      state = pending;
+    }
+    if (this.model.symlinkPending && !this.model.inRefreshedEmit) {
+      if (state !== pending) {
+        if (pending === null) {
+          this._appliedSortState = this._internals._sortState;
+        }
+        this._pendingSort = state;
+        this._internals._sortState = state;
+        void this._flushSortWhenReady();
+      }
+      return;
+    }
+    if (resort || (!this.model.inRefreshedEmit && pending !== null)) {
+      // The pending sort is being applied, or a sort after the gate opened supersedes it.
+      this._pendingSort = null;
+      this._appliedSortState = null;
+    }
+    super.sort(state);
+    this._reorder();
+  }
+
+  /**
+   * Apply the newest sort requested while symlinks were pending once they settle; a sort from
+   * a refreshed emission runs immediately instead.
+   */
+  private async _flushSortWhenReady(): Promise<void> {
+    while (
+      !this.isDisposed &&
+      !this.model.isDisposed &&
+      this.model.symlinkPending
+    ) {
+      await this.model.whenSymlinksReady();
+    }
+    if (
+      this.isDisposed ||
+      this.model.isDisposed ||
+      this._pendingSort === null
+    ) {
+      return;
+    }
+    const state = this._pendingSort;
+    this._pendingSort = null;
+    this._appliedSortState = null;
     super.sort(state);
     this._reorder();
   }
@@ -487,17 +600,39 @@ export class TreeDirListing extends DirListing {
     // Another owner of sort() may have replaced _sortedItems since the render was scheduled.
     this._ensureOrder();
     items = this._internals._sortedItems;
+    if (!sizeOnly) {
+      // Stock's caches key on row metadata, not path: drop a reused node's keys when its path
+      // changes so the renderer rebuilds the title and the kernel loop compares the new one.
+      const internals = this._internals;
+      const rendererState = internals._renderer._lastRenderedState;
+      items.forEach((item, i) => {
+        const node = nodes[i];
+        if (!node) {
+          return;
+        }
+        const previous = this._icons.get(node);
+        if (previous && previous.item.path !== item.path) {
+          rendererState?.delete(node);
+          internals._lastRenderedState.delete(node);
+        }
+      });
+    }
     super.updateNodes(items, nodes, sizeOnly);
     if (sizeOnly) {
       return;
     }
+    const running = new Set(
+      Array.from(this.model.sessions(), session => session.path)
+    );
     const unfolding = this.model.unfolding;
+    const trans = this.translator.load('jupyterlab');
     const repaint: HTMLElement[] = [];
     items.forEach((item, i) => {
       const node = nodes[i];
       if (!node) {
         return;
       }
+      this._applyRowTitle(node, item, trans, running.has(item.path));
       this._decorate(node, item, unfolding);
       const open =
         unfolding &&
@@ -578,7 +713,13 @@ export class TreeDirListing extends DirListing {
     const match = this._match(folder, name);
     const create = focus && !force;
     if (create || !internals._sortedItems.some(match)) {
-      await (create ? this.model.refreshFolder(folder) : this.model.refresh());
+      if (!create && Array.from(this.model.items()).some(match)) {
+        await this.model.whenSymlinksReady();
+      } else {
+        await (create
+          ? this.model.refreshFolder(folder)
+          : this.model.refresh());
+      }
       if (this.isDisposed) {
         throw new Error('File browser is disposed.');
       }
@@ -656,6 +797,31 @@ export class TreeDirListing extends DirListing {
           : PathExt.dirname(item.path)
     );
     this._keepOrder = false;
+  }
+
+  private _applyRowTitle(
+    node: HTMLElement,
+    item: Contents.IModel,
+    trans: TranslationBundle,
+    running: boolean
+  ): void {
+    const { title, line } = symlinkTooltip(
+      pathEndTooltip(node.title, item.path, trans),
+      this.model.symlinkTarget(item.path),
+      this._symlinkTitles.get(node),
+      trans
+    );
+    if (line === undefined) {
+      this._symlinkTitles.delete(node);
+    } else {
+      this._symlinkTitles.set(node, line);
+    }
+    if (node.title !== title) {
+      node.title = title;
+    }
+    if (running && this._internals._lastRenderedState.has(node)) {
+      this._internals._lastRenderedState.set(node, title);
+    }
   }
 
   private _decorate(
@@ -969,6 +1135,8 @@ export class TreeDirListing extends DirListing {
   private _clipboardEpoch = 0;
   private _itemOrder: ItemOrder | null = null;
   private _keepOrder = false;
+  private _pendingSort: DirListing.ISortState | null = null;
+  private _appliedSortState: DirListing.ISortState | null = null;
   private _orderedItems: Contents.IModel[] | null = null;
   private _pendingFold: string | null = null;
   private _pendingReveal: string | null = null;
@@ -981,6 +1149,7 @@ export class TreeDirListing extends DirListing {
     HTMLElement,
     { item: Contents.IModel; open: boolean }
   >();
+  private _symlinkTitles = new WeakMap<HTMLElement, string>();
 }
 
 export namespace TreeFileBrowser {

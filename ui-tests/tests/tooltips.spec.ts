@@ -4,8 +4,10 @@
  * `title` attribute; the tree rendering of this extension uses that same renderer.
  */
 import { expect, IJupyterLabPageFixture, test } from '@jupyterlab/galata';
+import { symlinkSync } from 'fs';
 
 import {
+  onDisk,
   rowLocator,
   seedTree,
   SERVER_TIMEOUT,
@@ -27,11 +29,12 @@ function lineValue(lines: string[], prefix: string): string | undefined {
 }
 
 /**
- * The directory the stock renderer shows in the `Path: ` line: it truncates the
- * directory at 50 characters and appends `...` when it is longer.
+ * The value of the `Path: ` line for the row at `path`: the containing directory,
+ * or when it is longer than 50 characters, `...` and the last 50 characters of
+ * the row path.
  */
-function stockPath(dir: string): string {
-  return dir.length > 50 ? `${dir.slice(0, 50)}...` : dir;
+function expectedPath(dir: string, path: string): string {
+  return dir.length > 50 ? `...${path.slice(-50)}` : dir;
 }
 
 /**
@@ -65,7 +68,7 @@ test('ACC-TIPS-159-DETAILS every row tooltip shows name, path, modified time and
     const lines = await expectHoveredTitleLines(page, path);
     expect(lineValue(lines, 'Name: '), `the name line of ${path}`).toBe(name);
     expect(lineValue(lines, 'Path: '), `the path line of ${path}`).toBe(
-      stockPath(dir)
+      expectedPath(dir, path)
     );
     expect(
       lineValue(lines, 'Modified: '),
@@ -83,4 +86,53 @@ test('ACC-TIPS-159-DETAILS every row tooltip shows name, path, modified time and
   await check(`${tmpPath}/a`, tmpPath, false);
   await unfold(page, `${tmpPath}/a`);
   await check(`${tmpPath}/a/x.txt`, `${tmpPath}/a`, true);
+});
+
+test('ACC-TIPS-214-PATH-END tail path', async ({ page, tmpPath }) => {
+  // The title stays short on purpose: Galata names the test folder after it, and
+  // b.txt's containing directory must stay within the 50-character stock cut.
+  const deepFolder = `${tmpPath}/deep/inside`;
+  const deepPath = `${deepFolder}/deep-file.txt`;
+  await seedTree(page, tmpPath, [
+    'deep/',
+    'deep/inside/',
+    'deep/inside/deep-file.txt'
+  ]);
+  await unfold(page, deepFolder);
+
+  const lines = await expectHoveredTitleLines(page, deepPath);
+  const dir = deepPath.slice(0, deepPath.lastIndexOf('/'));
+  const pathLine = lineValue(lines, 'Path: ');
+  expect(dir.length).toBeGreaterThan(50);
+  expect(pathLine, `the path line of ${deepPath}`).toBe(
+    `...${deepPath.slice(-50)}`
+  );
+  expect(pathLine?.endsWith('deep-file.txt')).toBe(true);
+  expect(pathLine).not.toBe(`${dir.slice(0, 50)}...`);
+
+  const shortLines = await expectHoveredTitleLines(page, `${tmpPath}/b.txt`);
+  expect(
+    lineValue(shortLines, 'Path: '),
+    `the path line of ${tmpPath}/b.txt`
+  ).toBe(tmpPath);
+});
+
+test('ACC-TIPS-213-SYMLINK-LOCATION the tooltip of a symlink row shows the target and other rows show no such line', async ({
+  page,
+  tmpPath
+}) => {
+  const target = await onDisk(page, `${tmpPath}/b.txt`);
+  symlinkSync(target, await onDisk(page, `${tmpPath}/link.txt`));
+  await page.filebrowser.refresh();
+
+  const lines = await expectHoveredTitleLines(page, `${tmpPath}/link.txt`);
+  expect(lines).toContain(`Symlink to: ${target}`);
+
+  for (const path of [`${tmpPath}/b.txt`, `${tmpPath}/a`]) {
+    const plain = await expectHoveredTitleLines(page, path);
+    expect(
+      plain.filter(line => line.startsWith('Symlink to:')),
+      `symlink lines of ${path}`
+    ).toEqual([]);
+  }
 });

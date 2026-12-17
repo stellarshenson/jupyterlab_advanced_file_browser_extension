@@ -1072,6 +1072,62 @@ async def test_delete_routes_refuse_an_unauthenticated_request(jp_fetch, parts, 
     assert refused.value.code == 403
 
 
+async def _symlinks(jp_fetch, paths):
+    response = await jp_fetch(
+        URL, "symlinks", method="POST", body=json.dumps({"paths": paths})
+    )
+    return json.loads(response.body)["symlinks"]
+
+
+async def test_symlinks_reports_a_symlink_to_a_file(jp_fetch, jp_root_dir):
+    _tree(jp_root_dir, {"b.txt": b"x"})
+    target = jp_root_dir / "b.txt"
+    os.symlink(target, jp_root_dir / "link.txt")
+
+    assert await _symlinks(jp_fetch, ["link.txt"]) == {
+        "link.txt": os.path.realpath(target)
+    }
+
+
+async def test_symlinks_reports_a_symlink_to_a_folder(jp_fetch, jp_root_dir):
+    _tree(jp_root_dir, {"a/x.txt": b"x"})
+    target = jp_root_dir / "a"
+    os.symlink(target, jp_root_dir / "link")
+
+    assert await _symlinks(jp_fetch, ["link"]) == {
+        "link": os.path.realpath(target)
+    }
+
+
+async def test_symlinks_resolves_a_relative_target_and_a_chain(jp_fetch, jp_root_dir):
+    _tree(jp_root_dir, {"dir/b.txt": b"x"})
+    os.symlink("b.txt", jp_root_dir / "dir" / "rel")
+    os.symlink("dir/rel", jp_root_dir / "chain")
+
+    assert await _symlinks(jp_fetch, ["dir/rel", "chain"]) == {
+        "dir/rel": os.path.realpath(jp_root_dir / "dir" / "b.txt"),
+        "chain": os.path.realpath(jp_root_dir / "dir" / "b.txt"),
+    }
+
+
+async def test_symlinks_omits_non_symlinks_and_missing_paths(jp_fetch, jp_root_dir):
+    _tree(jp_root_dir, {"b.txt": b"x", "a/f.txt": b"y"})
+
+    assert await _symlinks(jp_fetch, ["b.txt", "a", "missing.txt"]) == {}
+
+
+async def test_symlinks_refuses_an_unauthenticated_request(jp_fetch):
+    with pytest.raises(tornado.httpclient.HTTPClientError) as refused:
+        await jp_fetch(
+            URL,
+            "symlinks",
+            method="POST",
+            body=json.dumps({"paths": ["b.txt"]}),
+            headers={"Authorization": ""},
+        )
+    assert refused.value.code == 403
+
+
 def test_page_config_root_is_the_expanded_realpath():
     server_app = MagicMock()
     server_app.config = Config()

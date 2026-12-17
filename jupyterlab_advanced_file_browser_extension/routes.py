@@ -12,6 +12,9 @@ the trash management extension monitors its trash, so Move to Trash may be offer
 ``copy`` and ``copy/<id>`` start a copy or a move of a selection into a folder as a job on a
 thread of its own, report its progress, retry or skip the file of a pause, and cancel it.
 
+``symlinks`` reports, for the paths of a listing, which are symbolic links and the absolute path
+each resolves to.
+
 ``AdvancedFileBrowser`` holds the server options of this extension.
 """
 import asyncio
@@ -1198,6 +1201,33 @@ class CopyJobHandler(APIHandler):
         self.finish()
 
 
+def _symlink_targets(contents_manager, paths: list[str]) -> dict[str, str]:
+    """The absolute path each symbolic link resolves to, by its API path; non-symlinks,
+    missing paths and unreadable links are left out and never raise."""
+    targets = {}
+    for path in paths:
+        os_path = contents_manager._get_os_path(path)
+        if os.path.islink(os_path):
+            targets[path] = os.path.realpath(os_path)
+    return targets
+
+
+class SymlinkTargetsHandler(APIHandler):
+    """The absolute target of each symbolic link among the requested paths."""
+
+    @tornado.web.authenticated
+    async def post(self):
+        paths = _request_paths(self)
+        contents_manager = self.contents_manager
+        targets = await asyncio.get_running_loop().run_in_executor(
+            None,
+            _symlink_targets,
+            contents_manager,
+            paths,
+        )
+        self.finish(json.dumps({"symlinks": targets}))
+
+
 def setup_route_handlers(web_app, options: AdvancedFileBrowser):
     host_pattern = ".*$"
     base_url = web_app.settings["base_url"]
@@ -1211,6 +1241,7 @@ def setup_route_handlers(web_app, options: AdvancedFileBrowser):
     )
     delete_route = url_path_join(base_url, "jupyterlab-advanced-file-browser-extension", "delete")
     copy_route = url_path_join(base_url, "jupyterlab-advanced-file-browser-extension", "copy")
+    symlink_route = url_path_join(base_url, "jupyterlab-advanced-file-browser-extension", "symlinks")
     handlers = [
         (hello_route_pattern, HelloRouteHandler),
         (terminal_cwd_route, TerminalCwdHandler),
@@ -1224,6 +1255,7 @@ def setup_route_handlers(web_app, options: AdvancedFileBrowser):
         (url_path_join(delete_route, "([0-9a-f]{32})"), DeleteJobHandler),
         (copy_route, CopyHandler),
         (url_path_join(copy_route, "([0-9a-f]{32})"), CopyJobHandler),
+        (symlink_route, SymlinkTargetsHandler),
     ]
 
     web_app.add_handlers(host_pattern, handlers)

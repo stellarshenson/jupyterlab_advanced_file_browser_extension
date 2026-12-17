@@ -17,6 +17,8 @@ import type { Contents } from '@jupyterlab/services';
 import type { IStateDB } from '@jupyterlab/statedb';
 import type { Signal } from '@lumino/signaling';
 
+import { requestAPI } from './request';
+
 export namespace TreeFileBrowserModel {
   export interface IOptions extends FilterFileBrowserModel.IOptions {
     /**
@@ -41,6 +43,18 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
     this._unfolding = options.unfolding ?? true;
     this._stateDB = options.state ?? null;
     this.shell = options.shell ?? null;
+    // Hold stock's emissions while a symlink fetch is pending; a change event publishes its row
+    // at the answer and repaints it if the lookup changes the target map.
+    const signals = this as unknown as {
+      _refreshed: Signal<TreeFileBrowserModel, void>;
+      _pathChanged: Signal<TreeFileBrowserModel, Contents.IChangedArgs>;
+    };
+    this._refreshedEmit = signals._refreshed.emit.bind(signals._refreshed);
+    signals._refreshed.emit = () => this._emitRefreshed();
+    this._pathChangedEmit = signals._pathChanged.emit.bind(
+      signals._pathChanged
+    );
+    signals._pathChanged.emit = change => this._emitPathChanged(change);
   }
 
   readonly shell: JupyterFrontEnd.IShell | null;
@@ -95,6 +109,43 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
 
   isUnfolded(path: string): boolean {
     return this._unfolded.has(path);
+  }
+
+  /**
+   * The absolute target of the symbolic link `path`, when the last listing read
+   * found one there.
+   */
+  symlinkTarget(path: string): string | undefined {
+    return this._symlinks.get(path);
+  }
+
+  /**
+   * Whether a symlink fetch is in flight; held emissions wait for it, while a change event's
+   * own emission is published at once.
+   */
+  get symlinkPending(): boolean {
+    return this._symlinkFetchPending;
+  }
+
+  /**
+   * Whether the model is emitting `refreshed`; a listing sorts immediately during that signal.
+   */
+  get inRefreshedEmit(): boolean {
+    return this._inRefreshedEmit;
+  }
+
+  /**
+   * Resolve once the symlink data is settled and the held emissions ran. On disposal the
+   * in-flight fetch leaves the flag set, so the loop ends when the awaited promise is current.
+   */
+  async whenSymlinksReady(): Promise<void> {
+    while (this._symlinkFetchPending) {
+      const pending = this._symlinkPending;
+      await pending;
+      if (pending === this._symlinkPending) {
+        return;
+      }
+    }
   }
 
   async toggle(path: string): Promise<void> {
@@ -213,7 +264,9 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
 
   private async _cd(path: string): Promise<void> {
     if (!this._unfolding) {
-      return super.cd(path);
+      await super.cd(path);
+      await this._symlinkPending;
+      return;
     }
     if (path === '.') {
       // A refresh tick that only creates asked for joins every create read in flight; a
@@ -255,7 +308,8 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
   async refresh(): Promise<void> {
     // A refresh asked for while a create's tick is pending reads the whole tree.
     this._createTick = null;
-    return super.refresh();
+    await super.refresh();
+    await this._symlinkPending;
   }
 
   async restore(id: string, populate = true): Promise<void> {
@@ -312,10 +366,17 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
     );
   }
 
-  private _handle(contents: Contents.IModel): void {
+  /**
+   * Apply `contents` to the rows and start the symlink lookup; `_showChange` passes false to
+   * publish its row before the lookup starts.
+   */
+  private _handle(contents: Contents.IModel, fetchSymlinks = true): void {
     this._top = contents;
     if (!this._unfolding) {
       super.handleContents(contents);
+      if (fetchSymlinks) {
+        this._symlinkPending = this._refreshSymlinks();
+      }
       return;
     }
     // Parents precede children, so items() decides each row after its folder.
@@ -331,6 +392,57 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
     this._loaded = loaded;
     super.handleContents({ ...contents, content });
     this._checkCurrent();
+    if (fetchSymlinks) {
+      this._symlinkPending = this._refreshSymlinks();
+    }
+  }
+
+  /** Fetch the symlink targets of the rows now listed, emitting refreshed on change. */
+  private _refreshSymlinks(): Promise<void> {
+    const paths = Array.from(
+      FileBrowserModel.prototype.items.call(this),
+      item => item.path
+    );
+    return this._fetchSymlinks(paths);
+  }
+
+  private async _fetchSymlinks(paths: string[]): Promise<void> {
+    const read = ++this._symlinkReads;
+    this._symlinkFetchPending = true;
+    const unique = Array.from(new Set(paths.filter(path => path)));
+    let targets = new Map<string, string>();
+    if (unique.length) {
+      try {
+        const answer = await requestAPI<{ symlinks?: Record<string, string> }>(
+          'symlinks',
+          this.manager.services.serverSettings,
+          { method: 'POST', body: JSON.stringify({ paths: unique }) }
+        );
+        targets = new Map(Object.entries(answer?.symlinks ?? {}));
+      } catch {
+        // Without symlink data the rows show no symlink line; the listing stays usable.
+      }
+    }
+    if (read !== this._symlinkReads || this.isDisposed) {
+      return;
+    }
+    const changed =
+      targets.size !== this._symlinks.size ||
+      !Array.from(targets).every(
+        ([path, target]) => this._symlinks.get(path) === target
+      );
+    if (changed) {
+      this._symlinks = targets;
+    }
+    // Only the newest fetch settles the gate; held signals follow in stock order.
+    this._symlinkFetchPending = false;
+    for (const change of this._pathChangedQueue.splice(0)) {
+      this._pathChangedEmit(change);
+    }
+    if (changed || this._refreshedHeld) {
+      this._refreshedHeld = false;
+      this._emitRefreshed();
+    }
   }
 
   protected onFileChanged(
@@ -363,6 +475,8 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
 
   /**
    * Show a new or renamed item from the server answer, in its folder when that folder is listed.
+   * The row publishes at the answer, before the symlink lookup, which repaints it if the target
+   * map changes.
    */
   private _showChange(change: Contents.IChangedArgs): void {
     const item = change.newValue as Contents.IModel | null;
@@ -385,8 +499,10 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
         read: this._reads,
         pending: this._stockPending
       });
-      this._handle(contents);
-      this._emitRefreshed();
+      this._handle(contents, false);
+      // Publish before the lookup starts, so the listing sorts the row at the answer.
+      this._emitRefreshedNow();
+      this._symlinkPending = this._refreshSymlinks();
     }
   }
 
@@ -494,6 +610,7 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
     );
     this._merge(await this._fetchUnfolded(this._visibleUnfolded(target)));
     await super.cd(path);
+    await this._symlinkPending;
   }
 
   /**
@@ -557,6 +674,11 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
     this._handle(
       this._keep(ownTop ? top : (this._top ?? top), shown => !confirms(shown))
     );
+    // Wait for the symlink data so the rows paint with their titles complete.
+    await this._symlinkPending;
+    if (this.isDisposed) {
+      return;
+    }
     this.onRunningChanged(sessions, sessions.running());
   }
 
@@ -648,7 +770,29 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
   }
 
   private _emitRefreshed(): void {
-    (this.refreshed as Signal<this, void>).emit(undefined);
+    if (this._symlinkFetchPending) {
+      this._refreshedHeld = true;
+      return;
+    }
+    this._emitRefreshedNow();
+  }
+
+  private _emitRefreshedNow(): void {
+    const previous = this._inRefreshedEmit;
+    this._inRefreshedEmit = true;
+    try {
+      this._refreshedEmit(undefined);
+    } finally {
+      this._inRefreshedEmit = previous;
+    }
+  }
+
+  private _emitPathChanged(change: Contents.IChangedArgs): void {
+    if (this._symlinkFetchPending) {
+      this._pathChangedQueue.push(change);
+      return;
+    }
+    this._pathChangedEmit(change);
   }
 
   private _save(): void {
@@ -665,6 +809,15 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
 
   private _unfolding = true;
   private _unfolded = new Set<string>();
+  private _symlinks = new Map<string, string>();
+  private _symlinkReads = 0;
+  private _symlinkFetchPending = false;
+  private _refreshedHeld = false;
+  private _inRefreshedEmit = false;
+  private _refreshedEmit!: (args: void) => void;
+  private _pathChangedEmit!: (change: Contents.IChangedArgs) => void;
+  private _pathChangedQueue: Contents.IChangedArgs[] = [];
+  private _symlinkPending: Promise<void> = Promise.resolve();
   private _loaded = new Map<string, Contents.IModel[]>();
   /** The top folder as last read, without the unfolded folders' rows. */
   private _top: Contents.IModel | null = null;

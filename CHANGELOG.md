@@ -2,6 +2,25 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.0.19] - 2026-12-17
+
+### Added
+
+- A symbolic link row's hover tooltip shows the path the link resolves to on a separate `Symlink to: <path>` line, served by a new authenticated `symlinks` route; other rows show no such line (ACC-TIPS-213-SYMLINK-LOCATION)
+- A row tooltip's Path line whose containing directory is longer than 50 characters shows the end of the path, ending at the row name, instead of the beginning (ACC-TIPS-214-PATH-END)
+
+### Changed
+
+- The README lists the row tooltips feature
+
+### Fixed
+
+- A symlink row of an open notebook repeated its `Kernel:` line on every re-render
+- A reused file browser row kept the previous row's `Path:` line when its path changed
+- The `symlinks` route resolved paths on the server event loop before the executor thread
+- The replaced Path line used a translation key stock does not use
+- Rows could paint without the `Symlink to:` line while the symlink lookup was pending on navigation, refresh, unfold and user-initiated sorting; the listing now holds those updates until the lookup settles, while a new or renamed row still publishes at the server answer
+
 ## [1.0.18] - 2026-12-03
 
 ### Changed

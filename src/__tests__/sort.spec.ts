@@ -1,3 +1,7 @@
+jest.mock('../request', () => ({
+  requestAPI: jest.fn().mockResolvedValue({ symlinks: {} })
+}));
+
 import { DocumentManager } from '@jupyterlab/docmanager';
 import { DocumentRegistry } from '@jupyterlab/docregistry';
 import { DocumentWidgetOpenerMock } from '@jupyterlab/docregistry/lib/testutils';
