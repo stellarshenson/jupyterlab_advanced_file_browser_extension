@@ -972,3 +972,38 @@ test.describe('8 unfolded folders, the refresh after a Delete in flight at a cre
     });
   }
 });
+
+test('DEF-FOLDER-66-FILTER-FOCUS a click into the filter box after New File keeps the focus there', async ({
+  page,
+  tmpPath
+}) => {
+  await prepare(page, tmpPath, 'no unfolded folder');
+  await page.evaluate(() =>
+    window.jupyterapp.commands.execute('filebrowser:toggle-file-filter')
+  );
+  const filter = page.locator('#filebrowser .jp-FileBrowser-filterBox input');
+  await filter.waitFor();
+  await (
+    await browserHandle(page)
+  ).evaluate(b => {
+    const keys: string[] = ((window as any).__listingKeys = []);
+    b.listing.node.addEventListener(
+      'keydown',
+      (event: KeyboardEvent) => keys.push(event.key),
+      true
+    );
+  });
+  await page.evaluate(() => {
+    void window.jupyterapp.commands.execute('filebrowser:create-new-file');
+  });
+  await expect
+    .poll(() => editorRow(page), { timeout: CONFIRM_MS })
+    .toBe(`${tmpPath}/untitled.txt`);
+
+  // The click ends the rename with the default name.
+  await filter.click();
+  await page.keyboard.type('x');
+
+  await expect(filter).toHaveValue('x');
+  expect(await page.evaluate(() => (window as any).__listingKeys)).toEqual([]);
+});

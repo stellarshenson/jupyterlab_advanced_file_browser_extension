@@ -21,19 +21,12 @@ export async function openTerminalAt(
   cwd: string
 ): Promise<void> {
   try {
-    if (cwd) {
-      await app.commands.execute('terminal:create-new', { cwd });
-    } else {
-      // terminal:create-new sends no cwd for the root, and the server then
-      // starts the shell in its process folder; the server extension gives
-      // the root's absolute path
-      const terminal = await app.serviceManager.terminals.startNew({
-        cwd: PageConfig.getOption('advancedFileBrowserServerRoot')
-      });
-      // The widget opens its own connection; the terminal keeps running
-      terminal.dispose();
-      await app.commands.execute('terminal:open', { name: terminal.name });
-    }
+    // For '' terminal:create-new sends no cwd, and the server then starts the
+    // shell in its process folder, so the root goes as its absolute path;
+    // terminal:create-new removes one leading slash
+    await app.commands.execute('terminal:create-new', {
+      cwd: cwd || `/${PageConfig.getOption('advancedFileBrowserServerRoot')}`
+    });
   } catch (error) {
     const trans = translator.load('jupyterlab');
     await showErrorMessage(
@@ -65,8 +58,8 @@ export function addOpenInTerminal(
     icon: terminalIcon.bindprops({ stylesheet: 'menuItem' }),
     describedBy: { args: { type: 'object', properties: {} } },
     isVisible: () => {
-      // The selection survives a right-click on the empty area, so only the
-      // event target tells a row from the empty area
+      // JupyterLab 4.6 keeps the selection on a right-click on the empty area,
+      // so only the event target tells a row from the empty area
       const row = app.contextMenuHitTest(node =>
         node.classList.contains('jp-DirListing-item')
       );
@@ -74,8 +67,7 @@ export function addOpenInTerminal(
     },
     execute: async () => {
       // The right-click's mousedown has already made the clicked file's folder
-      // current, or the top folder when the press is below the last row; a
-      // press in a gap between rows keeps the current folder
+      // current, or the top folder when the press is below the last row
       await openTerminalAt(app, translator, browser.model.path);
     }
   });

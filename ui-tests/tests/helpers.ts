@@ -893,7 +893,8 @@ export async function dragCrumbTo(
 }
 
 /**
- * Point the file browser at a directory and wait for its crumb to appear.
+ * Point the file browser at a directory, wait for its crumb to appear and
+ * leave no row selected.
  *
  * Galata's own `filebrowser.openDirectory` double-clicks a listing row found
  * by its accessible name, which the extensions installed on this workstation
@@ -912,6 +913,13 @@ export async function openFolder(
     );
   }, path);
   await crumb(page, path).waitFor();
+  // JupyterLab 4.7 selects a row when the file browser is activated, 4.6 selects none
+  await (
+    await browserHandle(page)
+  ).evaluate(b => {
+    b.listing.clearSelectedItems();
+    b.listing.update();
+  });
 }
 
 /** Bring the file browser to the front, so its breadcrumbs are on screen. */

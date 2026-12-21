@@ -53,6 +53,47 @@ async function expectCurrent(
     .toBe(path);
 }
 
+/**
+ * Scan the listing from the top of its first row to the bottom of its last one, at the middle of
+ * its width and 8 px left of its right edge. `blank` counts the points that hit the content node
+ * and no row; `belowFirst` is 1.5 px below the first row, the centre of a 3 px gap below it.
+ */
+async function scanRows(page: IJupyterLabPageFixture) {
+  // The venv lab's core patch sets the rows to display: flex, which never leaves a gap between
+  // them; pin core's inline-grid, which does when a row's baseline is low
+  await page.addStyleTag({
+    content: '.jp-DirListing-item { display: inline-grid !important; }'
+  });
+  const browser = await browserHandle(page);
+  return browser.evaluate(b => {
+    const content: HTMLElement = b.listing.contentNode;
+    const box = content.getBoundingClientRect();
+    const rows = Array.from(
+      content.querySelectorAll(':scope > .jp-DirListing-item'),
+      row => row.getBoundingClientRect()
+    );
+    const left = box.left + content.clientLeft;
+    const middle = left + content.clientWidth / 2;
+    const right = left + content.clientWidth - 8;
+    const bottom = Math.min(rows[rows.length - 1].bottom, box.bottom);
+    let blank = 0;
+    for (const x of [middle, right]) {
+      for (let y = rows[0].top; y < bottom; y += 0.5) {
+        if (document.elementFromPoint(x, y) === content) {
+          blank++;
+        }
+      }
+    }
+    return {
+      middle,
+      right,
+      belowFirst: rows[0].bottom + 1.5,
+      scrolls: content.scrollHeight > content.clientHeight,
+      blank
+    };
+  });
+}
+
 /** Expect one Paste Error dialog naming the skipped folder `name`, then dismiss it. */
 async function dismissSkipDialog(
   page: IJupyterLabPageFixture,
@@ -253,6 +294,40 @@ test('ACC-FOLDER-31-CLICKEMPTY click on the empty area returns to the top folder
     .toEqual([]);
 });
 
+test('DEF-FOLDER-64-ESCAPE-CURRENT Escape after a folder click makes the top folder current', async ({
+  page,
+  tmpPath
+}) => {
+  await setup(page, tmpPath, true);
+  const version = await page.evaluate(() => window.jupyterapp.version);
+  // Stock Escape clears the selection from 4.7 on; 4.6 has no Escape case
+  const clears = Number(version.split('.')[1]) >= 7;
+  const selected = async () =>
+    (await visibleRows(page)).filter(row => row.selected).map(row => row.path);
+
+  await clickRow(page, `${tmpPath}/a`);
+  await expectCurrent(page, `${tmpPath}/a`);
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Escape');
+  if (clears) {
+    await expect.poll(selected).toEqual([]);
+    await expectCurrent(page, tmpPath);
+  } else {
+    expect(await selected()).toEqual([`${tmpPath}/a`]);
+    await expectCurrent(page, `${tmpPath}/a`);
+  }
+  await page.keyboard.press('Control+v');
+
+  // Pasted in the top folder, and on 4.6 as the selected current folder, a lands beside itself
+  await expect
+    .poll(() => page.contents.directoryExists(`${tmpPath}/a-Copy1`), {
+      timeout: SERVER_TIMEOUT
+    })
+    .toBe(true);
+  expect(await page.contents.directoryExists(`${tmpPath}/a/a`)).toBe(false);
+  await expect(page.locator('.jp-Dialog')).toHaveCount(0);
+});
+
 test('DEF-FOLDER-3-SCROLLBAR a press on the scrollbar keeps the folder and the selection', async ({
   page,
   tmpPath
@@ -300,34 +375,13 @@ test('DEF-FOLDER-14-OVERLAY-SCROLLBAR a press on an overlay scrollbar keeps the 
   await clickRow(page, `${tmpPath}/a/b`);
   await expectCurrent(page, `${tmpPath}/a/b`);
 
-  // The venv lab's core patch sets the rows to display: flex, which removes the line gap
-  // between them; pin core's inline-grid so the gap below the first row exists
-  await page.addStyleTag({
-    content: '.jp-DirListing-item { display: inline-grid !important; }'
-  });
-  // Headless Chromium hides scrollbars, so they take no width, as an overlay scrollbar does.
-  // The press goes 8 px left of the right edge, in the 3 px line gap below the first row,
-  // where a press on the scrollbar reaches the content node and hits no row
+  // Headless Chromium hides scrollbars, so they take no width, as an overlay scrollbar does;
+  // the press goes 8 px left of the right edge, where an overlay scrollbar lies
   const browser = await browserHandle(page);
-  const point = await browser.evaluate(b => {
-    const content: HTMLElement = b.listing.contentNode;
-    const box = content.getBoundingClientRect();
-    const [first, second] = Array.from(
-      content.querySelectorAll(':scope > .jp-DirListing-item'),
-      row => row.getBoundingClientRect()
-    );
-    const x = box.left + content.clientLeft + content.clientWidth - 8;
-    const y = (first.bottom + second.top) / 2;
-    return {
-      x,
-      y,
-      scrolls: content.scrollHeight > content.clientHeight,
-      onContent: document.elementFromPoint(x, y) === content
-    };
-  });
-  expect(point).toMatchObject({ scrolls: true, onContent: true });
+  const scan = await scanRows(page);
+  expect(scan).toMatchObject({ scrolls: true, blank: 0 });
 
-  await page.mouse.click(point.x, point.y);
+  await page.mouse.click(scan.right, scan.belowFirst);
 
   expect((await browserPaths(page)).path).toBe(`${tmpPath}/a/b`);
   expect(
@@ -346,32 +400,11 @@ test('DEF-FOLDER-16-ROW-GAP a press between two rows keeps the folder and the se
   await clickRow(page, `${tmpPath}/a/b`);
   await expectCurrent(page, `${tmpPath}/a/b`);
 
-  // The venv lab's core patch sets the rows to display: flex, which removes the line gap
-  // between them; pin core's inline-grid so the gap between the first two rows exists
-  await page.addStyleTag({
-    content: '.jp-DirListing-item { display: inline-grid !important; }'
-  });
-  // Rows are inline-grid, so a 3 px line gap below each row hits no row and targets the content node
   const browser = await browserHandle(page);
-  const point = await browser.evaluate(b => {
-    const content: HTMLElement = b.listing.contentNode;
-    const box = content.getBoundingClientRect();
-    const [first, second] = Array.from(
-      content.querySelectorAll(':scope > .jp-DirListing-item'),
-      row => row.getBoundingClientRect()
-    );
-    const x = box.left + content.clientLeft + content.clientWidth / 2;
-    const y = (first.bottom + second.top) / 2;
-    return {
-      x,
-      y,
-      scrolls: content.scrollHeight > content.clientHeight,
-      onContent: document.elementFromPoint(x, y) === content
-    };
-  });
-  expect(point).toMatchObject({ scrolls: false, onContent: true });
+  const scan = await scanRows(page);
+  expect(scan).toMatchObject({ scrolls: false, blank: 0 });
 
-  await page.mouse.click(point.x, point.y);
+  await page.mouse.click(scan.middle, scan.belowFirst);
 
   expect((await browserPaths(page)).path).toBe(`${tmpPath}/a/b`);
   expect(

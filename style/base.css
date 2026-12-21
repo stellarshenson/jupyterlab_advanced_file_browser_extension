@@ -16,6 +16,16 @@
   .jp-DirListing-content
   > .jp-DirListing-item {
   padding-left: calc(var(--jp-dirlisting-padding-width) / 2);
+
+  /* The indent holds no text, so the row's baseline drops and leaves a 3px gap below each inline-grid row */
+  vertical-align: top;
+}
+
+/* A file checkbox makes the row taller than the name; the name then fills the row, so the guides still join */
+.jp-DirListing-checkboxWrapper
+  ~ .jp-DirListing-itemName:has(> .jp-AdvancedFileBrowser-indent) {
+  align-self: stretch;
+  align-items: center;
 }
 
 .jp-AdvancedFileBrowser-guide {

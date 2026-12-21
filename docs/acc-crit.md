@@ -164,7 +164,7 @@ A triangle on each folder row folds or unfolds the folder in place as a tree; po
   - log: 2026-11-06T19:29:04Z @kj added
   - log: 2026-11-06T19:29:08Z @kj Star Colonel decided 2026-11-06: fix (review round 1 deferral)
   - log: 2026-11-06T19:54:33Z @kj closed: ACC-UNFOLD-80-LEFTKEY Left goes to the parent folder, then folds it passed
-- [x] `ACC-UNFOLD-84-HITAREA` **Triangle reacts on the full row height** - MEDIUM; with unfolding on, a click in the triangle's column of a folder row, from the row's top edge to its bottom edge, folds or unfolds the folder without selecting it, and a double-click there does not enter it; with file checkboxes shown, 1.5 px at each edge stay the row's
+- [x] `ACC-UNFOLD-84-HITAREA` **Triangle reacts on the full row height** - MEDIUM; with unfolding on, a click in the triangle's column of a folder row, from the row's top edge to its bottom edge, folds or unfolds the folder without selecting it, and a double-click there does not enter it; the same holds with file checkboxes shown
   - evidence: `ui-tests/tests/unfold.spec.ts`: ACC-UNFOLD-84-HITAREA triangle reacts on the full row height passed, unfold.spec.ts 23 of 23, `tmp/workflows/review-v1/logs/o1-hitarea-after.log`; it failed on the build without the change, a selected and not unfolded (`tmp/workflows/review-v1/logs/o1-hitarea-before.log`)
   - test: `ui-tests/tests/unfold.spec.ts`: click 2 px below the top edge of row a in the triangle's column; assert a unfolded and not selected; click 2 px above the bottom edge; assert a folded; double-click 2 px below the top edge; assert the top folder unchanged
   - test-tags: FUNCTIONAL
@@ -172,6 +172,7 @@ A triangle on each folder row folds or unfolds the folder in place as a tree; po
   - log: 2026-11-06T20:28:54Z @kj added
   - log: 2026-11-06T20:33:16Z @kj amended text "with unfolding on, a click in the triangle's column of a folder row, anywhere from the row's top edge to its bottom edge, folds or unfolds the folder and does not select it; a double-click there does not enter the folder" -> "with unfolding on, a click in the triangle's column of a folder row, from the row's top edge to its bottom edge, folds or unfolds the folder without selecting it, and a double-click there does not enter it; with file checkboxes shown, 1.5 px at each edge stay the row's"
   - log: 2026-11-06T20:33:16Z @kj closed: ACC-UNFOLD-84-HITAREA triangle reacts on the full row height passed
+  - log: 2026-12-20T18:50:41Z @kj amended text "with unfolding on, a click in the triangle's column of a folder row, from the row's top edge to its bottom edge, folds or unfolds the folder without selecting it, and a double-click there does not enter it; with file checkboxes shown, 1.5 px at each edge stay the row's" -> "with unfolding on, a click in the triangle's column of a folder row, from the row's top edge to its bottom edge, folds or unfolds the folder without selecting it, and a double-click there does not enter it; the same holds with file checkboxes shown"
 - [x] `ACC-UNFOLD-85-RIGHTKEY` **Right key goes to the first child** - MEDIUM; with unfolding on, Right on a selected unfolded folder that has children selects its first child and makes that row's folder current; on an unfolded empty folder it does nothing
   - evidence: `ui-tests/tests/unfold.spec.ts`: ACC-UNFOLD-85-RIGHTKEY Right goes to the first child of an unfolded folder passed with ACC-UNFOLD-80-LEFTKEY, 2 of 2, `tmp/workflows/review-v1/logs/o4-rightkey-after.log`; it failed at the first Right on the build without the change, a stayed selected (`tmp/workflows/review-v1/logs/o4-rightkey-before.log`)
   - test: ui-tests/tests/unfold.spec.ts: unfold a holding x.txt, click a, press Right; assert a/x.txt selected and model.path a
@@ -454,6 +455,17 @@ With unfolding on, the current folder (model.path) follows the selected row, and
   - log: 2026-11-17T20:13:36Z @kj review round 3 SHIP, accepted 2026-11-17; owner ordered the fix of its one refuted MINOR: a New Folder or New File answered during a Paste's read of that folder waits two reads for its editor; stays open until that fix is reviewed
   - log: 2026-11-17T21:28:23Z @kj owner decision 2026-11-17: apply r3-editor although measured slower; New Folder or New File during a Paste read of its folder: editor 291-312 ms after answer (committed code 121-147 ms, bound 250), accepted for that case; V9HPASTENF overlap assertion changes
   - log: 2026-11-18T02:08:03Z @kj closed
+- [x] `ACC-FOLDER-218-ESCAPE` **Escape that clears the selection resets the current folder** - MEDIUM; unfolding on: when Escape leaves no row selected, the top folder is current again, as after a click on the empty area
+  - evidence: Galata current-folder.spec.ts:297 DEF-FOLDER-64-ESCAPE-CURRENT (click a, Ctrl+C, Escape, Ctrl+V: a-Copy1, no dialog) passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - test: 4.7.0: click folder a, Ctrl+C, Escape, Ctrl+V: a-Copy1 appears beside a, no dialog
+  - test-tags: FUNCTIONAL
+  - log: 2026-12-21T10:36:48Z @kj added
+  - log: 2026-12-21T20:31:29Z @kj closed
+- [-] `ACC-FOLDER-219-ACTIVATE` **The row highlighted on panel activation sets the current folder** - MEDIUM; unfolding on: when the File Browser panel is activated and JupyterLab highlights a row, that row's folder is current, as after a click on the row; Paste and New File go there
+  - test: 4.7.0: click folder a, click the empty area, open another sidebar tab, return: Paste goes into the highlighted row's folder
+  - test-tags: FUNCTIONAL
+  - log: 2026-12-21T10:36:48Z @kj added
+  - log: 2026-12-21T17:43:06Z @kj rejected: owner decision 2026-12-21: rule removed; stock 4.7 highlights the first row after go-to-path and Show in File Browser, so the rule left a/b/c current and failed ACC-COMPAT-72-CD (compat.spec.ts:131, 3 of 3)
 
 ## Actions on nested rows `NESTED`
 
@@ -743,6 +755,11 @@ What the thirteen separate extensions rely on keeps working beside this one (doc
   - mechanism: 2026-11-11T22:03:30Z @kj when the replaced extension's filebrowser:open-in-terminal command is already registered, only one of the two items is added
   - log: 2026-11-11T22:03:30Z @kj added
   - log: 2026-11-11T22:09:39Z @kj rejected: the replaced extension is retired and uninstalled, so coexistence with it is no longer required; Star Colonel decided 2026-11-11: reject
+- [ ] `ACC-COMPAT-217-JUPYTERLAB-VERSIONS` **Works on JupyterLab 4.6 and 4.7** - HIGH; the whole functional suite passes on the newest JupyterLab 4.6 release and on 4.7.0 with one build of the extension
+  - test: run the Galata suite against an environment with the newest 4.6 release and one with 4.7.0; 0 failed in both; the Integration tests job of build.yml runs it on the newest release
+  - test-tags: FUNCTIONAL
+  - log: 2026-12-20T15:53:52Z @kj added
+  - log: 2026-12-21T20:32:09Z @kj local full suite with the CI settings: 243 passed per version on JupyterLab 4.7.0 and 4.6.6; the misses are ACC-FOLDER-158 timing budgets, which the A/B (ab-r2-verify.json) attributes to machine load; closes on the CI run after push
 
 ## Drag and drop paths `DRAG`
 

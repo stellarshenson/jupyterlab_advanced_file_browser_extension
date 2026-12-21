@@ -318,7 +318,7 @@ function setupNotebookDrop(
     widget.node,
     () => state.settings.dragDropPathEnabled,
     singleDraggedPath,
-    (contentsPath, event) => {
+    async (contentsPath, event) => {
       const notebook = widget.content;
       // The cell the pointer is over takes the drop, so a drop on cell 3 does
       // not land in cell 0 just because the caret was left there. Over no cell
@@ -330,7 +330,7 @@ function setupNotebookDrop(
       // Within the cell, insert at its cursor rather than at the drop
       // coordinates - the user expects the path to land where their caret is.
       const cell = notebook.activeCell;
-      if (!cell || !cell.editor) {
+      if (!cell) {
         return;
       }
       const resolved = resolveOrRefuse(
@@ -360,8 +360,18 @@ function setupNotebookDrop(
             state.settings.pathlibConstructor
           )
         : resolved;
-      cell.editor.replaceSelection?.(text);
-      cell.editor.focus();
+      if (!cell.editor) {
+        // JupyterLab creates the editor when it renders the cell, which it
+        // also does in idle time for cells out of view; those take no path.
+        await cell.ready;
+        const view = notebook.node.getBoundingClientRect();
+        const box = cell.node.getBoundingClientRect();
+        if (box.bottom <= view.top || box.top >= view.bottom) {
+          return;
+        }
+      }
+      cell.editor?.replaceSelection?.(text);
+      cell.editor?.focus();
     }
   );
 }

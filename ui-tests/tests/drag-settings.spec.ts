@@ -200,10 +200,14 @@ test.describe('edge cases', () => {
     await page.contents.uploadContent('', 'text', 'focus.py');
     await openEditor(page, 'focus.py');
 
-    // Move focus out of the editor first.
-    await page.evaluate(() => {
+    // Move focus out of the editor first. JupyterLab 4.7 focuses the file
+    // browser one frame after its activation, so the drop waits for that.
+    await page.evaluate(async () => {
       (window as any).jupyterapp.shell.activateById('filebrowser');
       (document.activeElement as HTMLElement)?.blur();
+      await new Promise(resolve =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      );
     });
 
     await dropOnCurrentWidget(page, [PLAIN_FILE]);

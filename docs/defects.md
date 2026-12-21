@@ -113,6 +113,16 @@ With unfolding on, the current folder (model.path) follows the selected row, and
   - log: 2026-11-06T22:53:28Z @kj added
   - log: 2026-11-06T22:53:28Z @kj found by review round 3 (ux-designer lens); adjudicator round 3: the empty area is the area below the last row, as ACC-FOLDER-31-CLICKEMPTY states
   - log: 2026-11-06T22:58:12Z @kj closed: fixed: with unfolding on, the empty area is the area below the last row; a press in a gap between rows or on a scrollbar beside them changes nothing, as in stock; `src/listing.ts` _setCurrentFolder
+  - log: 2026-12-20T15:53:30Z @kj regressed as DEF-FOLDER-16-ROW-GAP-1
+- [x] `DEF-FOLDER-16-ROW-GAP-1` **Press between two rows resets the current folder** - MINOR; with unfolding on, a press in the 3 px line gap between two rows hits no row and passes the empty-area rule, so it clears the selection and makes the top folder current; stock ignores a press that hits no row
+  - evidence: Galata current-folder.spec.ts:394 DEF-FOLDER-16-ROW-GAP passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - test-tags: FUNCTIONAL
+  - repro: JupyterLab 4.7.0, unfolding on; unfold a, click a/b, press in the 3 px gap between the first two rows: a/b is no longer selected
+  - related: DEF-FOLDER-14-OVERLAY-SCROLLBAR, DEF-BUILD-55-GALATA-RED
+  - root-cause: 2026-12-20T15:53:30Z @kj the empty indent element comes first in the name cell and moves the row baseline down, so inline-grid tree rows get a 3 px gap that stock rows do not have; the stock mousedown of 4.7.0 clears the selection there
+  - log: 2026-12-20T15:53:30Z @kj regression of DEF-FOLDER-16-ROW-GAP: JupyterLab 4.7.0 clears the selection on a press that hits no row, so a press in the gap below a tree row deselects everything
+  - log: 2026-12-20T15:53:50Z @kj edited repro added "JupyterLab 4.7.0, unfolding on; unfold a, click a/b, press in the 3 px gap between the first two rows: a/b is no longer selected"; test-tags added "FUNCTIONAL"
+  - log: 2026-12-21T20:31:56Z @kj closed
 - [x] `DEF-FOLDER-19-CLIPBOARD-RETRY` **Failed beside copy does not put the folder back on the clipboard** - MINOR; with unfolding on, when the server copy of a copied current folder into its parent fails, the folder is not put back on the clipboard, so a second Paste does nothing; stock paste puts failed paths back unless a newer Copy or Cut ran (_clipboardRevision)
   - evidence: `src/__tests__/tree-model.spec.ts`: DEF-FOLDER-19-CLIPBOARD-RETRY a failed Paste beside puts the folder back on the clipboard passed, make test Jest 24 of 24, `tmp/workflows/review-v1/logs/o4-clipretry-after.log`; it failed without the change, the clipboard was empty (`tmp/workflows/review-v1/logs/o4-clipretry-before.log`)
   - root-cause: 2026-11-07T07:39:23Z @kj TreeDirListing.paste removes base from _clipboard before the stock paste, then copies it with a direct manager.copy; the rejection handler only shows Paste Error, so base never returns to the clipboard, where the stock paste puts every failed path back unless _clipboardRevision moved
@@ -207,6 +217,51 @@ With unfolding on, the current folder (model.path) follows the selected row, and
   - log: 2026-11-23T11:06:23Z @kj edited text "six ACC-FOLDER-158 tests in src/__tests__/tree-model.spec.ts wait a fixed 20 ms for the model's queued reads; at load average 46 the reads have not run and the held-path assertion fails; alone at load 13 the test passes; the wait must follow the reads, not the clock" -> "six ACC-FOLDER-158-NEW-INSTANT tests in src/__tests__/tree-model.spec.ts wait a fixed 20 ms for the model's queued reads; at load average 46 the reads have not run and the held-path assertion fails; alone at load 13 the test passes; the wait must follow the reads, not the clock"; repro "run make test on a machine at load average 46 on 64 cores: the ACC-FOLDER-158 refresh/create join test fails in both runs; alone at load 13 it passes" -> "run make test at load average 46 on 64 cores: the ACC-FOLDER-158-NEW-INSTANT refresh/create join test fails in both runs; alone at load 13 it passes"
   - log: 2026-11-23T11:06:28Z @kj edited title "ACC-FOLDER-158 tests wait 20 ms and fail under load" -> "ACC-FOLDER-158-NEW-INSTANT tests wait 20 ms and fail under load"
   - log: 2026-11-23T11:25:56Z @kj closed: fixed: the ACC-FOLDER-158 waits follow the held reads, not 20 ms
+- [x] `DEF-FOLDER-59-PASTE-SELECTED` **Unfolding off: Paste ignores the selected folder on 4.7** - MEDIUM; JupyterLab 4.7.0, unfolding off: Paste with a folder selected puts the items in the open folder; stock 4.7.0 puts them in the selected folder; stock 4.6.6 uses the open folder
+  - evidence: Galata copy.spec.ts:1664 DEF-FOLDER-59-PASTE-SELECTED passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - repro: JupyterLab 4.7.0, unfolding off; copy x.txt, select folder dest, Paste: x-Copy1.txt appears beside x.txt, not dest/x.txt
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-20T15:53:32Z @kj TreeDirListing.paste replaces the stock method in both modes and always takes model.path, the stock rule of 4.6
+  - log: 2026-12-20T15:53:32Z @kj added
+  - log: 2026-12-21T09:40:15Z @kj round 1 review: Ctrl+X, New Folder, press the empty area, Ctrl+V on 4.7.0 pastes into the new folder; filed as DEF-FOLDER-65-RENAME-RESELECT; DEF-59 stays open until it is fixed
+  - log: 2026-12-21T20:31:52Z @kj closed
+- [x] `DEF-FOLDER-60-UPLOAD-STACK` **Large-file prompts open on top of each other** - MEDIUM; JupyterLab 4.7.0, unfolding on: uploading two or more files above 15 MB opens all size warnings at once, the last file on top; the text names no file, so an answer can refuse the wrong one
+  - evidence: Galata nested-actions.spec.ts:434 DEF-FOLDER-60-UPLOAD-STACK passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - repro: unfolding on, upload a 16 MB and a 20 MB file together: two dialogs at once; stock 4.7.0 shows one at a time
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-20T15:53:32Z @kj FileBrowserModel._prompt of 4.7.0 chains prompts by writing this._prompts; TreeFileBrowserModel.upload runs on an Object.create view, so the write never reaches the model
+  - log: 2026-12-20T15:53:32Z @kj added
+  - log: 2026-12-21T20:31:54Z @kj closed
+- [x] `DEF-FOLDER-64-ESCAPE-CURRENT` **JupyterLab 4.7: Escape and panel activation leave the current folder stale** - MEDIUM; unfolding on, JupyterLab 4.7.0: Escape clears the selection but the clicked folder stays current, so Copy of it, Escape, Paste shows 'Cannot paste "a" into itself or a folder inside it'; after a sidebar tab switch the highlighted row is not the current folder
+  - evidence: Galata current-folder.spec.ts:297 DEF-FOLDER-64-ESCAPE-CURRENT passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log; the owner rejected the panel-activation half on 2026-12-21 (ACC-FOLDER-219-ACTIVATE); Escape half fixed by ACC-FOLDER-218-ESCAPE
+  - related: ACC-FOLDER-31-CLICKEMPTY
+  - related: ACC-FOLDER-218-ESCAPE
+  - related: ACC-FOLDER-219-ACTIVATE
+  - repro: 4.7.0, unfolding on: click folder a, Ctrl+C, Escape, Ctrl+V: Paste Error instead of a-Copy1
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-21T09:40:07Z @kj the Escape case and onActivateRequest of stock 4.7.0 listing.ts change the selection without TreeDirListing._makeCurrent; the key arm in evtKeydown of src/listing.ts handles only the arrow keys
+  - log: 2026-12-21T09:40:07Z @kj added; reason: the text names both entry points and the exact error
+  - log: 2026-12-21T10:36:49Z @kj owner decision 2026-12-21: Escape that clears the selection makes the top folder current; the row highlighted on panel activation makes its folder current; ACC-FOLDER-ESCAPE and ACC-FOLDER-ACTIVATE filed
+  - log: 2026-12-21T17:43:02Z @kj owner decision 2026-12-21: panel-activation half rejected, the activation rule broke go-to-path on 4.7.0 (ACC-COMPAT-72-CD); Escape half stays fixed by ACC-FOLDER-218-ESCAPE
+  - log: 2026-12-21T20:31:33Z @kj closed
+- [x] `DEF-FOLDER-65-RENAME-RESELECT` **Unfolding off on 4.7: Paste goes into a just-renamed folder after the selection was cleared** - MAJOR; JupyterLab 4.7.0, unfolding off: a rename or New Folder accepted by a press or right-click on the empty area selects the renamed folder again, so Paste puts the items into it instead of the open folder; new in the uncommitted change, HEAD pasted into the open folder
+  - evidence: Galata copy.spec.ts:1702 DEF-FOLDER-65-RENAME-RESELECT passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - related: DEF-FOLDER-59-PASTE-SELECTED
+  - repro: 4.7.0, unfolding off: Ctrl+X a file, New Folder, press the empty area, Ctrl+V: the file moves into Untitled Folder
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-21T09:40:08Z @kj rename() in src/listing.ts reads an empty selection as a dropped server answer and selects the new path; a press that cleared the selection gives the same empty selection; the 4.7 branch of paste() then pastes into that folder
+  - log: 2026-12-21T09:40:08Z @kj added; reason: names the sequence, the version and why it is new
+  - log: 2026-12-21T20:31:46Z @kj closed
+- [x] `DEF-FOLDER-66-FILTER-FOCUS` **Click into the filter box after an unchanged rename loses the focus to the row** - MINOR; an unchanged rename, or New File accepted with its default name, ended by a click into the file filter box: the row takes the focus and typed text goes to the listing; a second click works; stock JupyterLab 4.6.6 and HEAD do the same
+  - evidence: Galata new-item.spec.ts:976 DEF-FOLDER-66-FILTER-FOCUS passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - related: ACC-FOLDER-158-NEW-INSTANT
+  - repro: New File, click into the file filter box at once, type x: x does not appear in the box
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-21T09:40:14Z @kj _selectMatch in src/listing.ts reads document.activeElement inside the blur of the name editor, while it is still the body, so the moved check is false and the row takes the focus
+  - log: 2026-12-21T09:40:14Z @kj added
+  - log: 2026-12-21T10:36:49Z @kj owner decision 2026-12-21: fix it; the select after the rename stays immediate, only the focus check waits one task
+  - log: 2026-12-21T14:59:25Z @kj mechanism changed: no one-task wait; a capture blur listener keeps the blur target and _selectMatch focuses it; the one-task wait broke DEF-NESTED-57 and a New Folder click; new test new-item.spec.ts:976 green on 4.7.0 and 4.6.6
+  - log: 2026-12-21T20:32:03Z @kj closed
 
 ## Open in Terminal `TERM`
 
@@ -238,6 +293,13 @@ Migrated from jupyterlab_open_in_terminal_extension: Open in Terminal on a file 
   - root-cause: 2026-11-11T22:03:34Z @kj jupyterlab_open_in_terminal_extension adds an item at rank 3 on .jp-DirListing-content in its src/index.ts and this extension adds one at the same rank and selector in src/openInTerminal.ts; on the empty area both hit tests find no row, so both stay visible
   - log: 2026-11-11T22:03:34Z @kj added
   - log: 2026-11-11T22:09:39Z @kj rejected: the replaced jupyterlab_open_in_terminal_extension is retired and was uninstalled from the lab on 2026-11-11; with it gone only this extension registers the item; Star Colonel decided 2026-11-11: reject rather than guard
+- [x] `DEF-TERM-56-ROOT-SILENT` **Terminal opened at the server root can stay silent** - MAJOR; Open in Terminal at the server root sometimes opens a terminal that shows no output, though the shell receives the input; JupyterLab 4.6.6 and 4.7.0; src/openInTerminal.ts
+  - evidence: Galata open-in-terminal.spec.ts:185 DEF-TERM-56-ROOT-SILENT passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs), full suite with the CI settings
+  - repro: SHELL=/bin/sh, run open-in-terminal.spec.ts:162 repeatedly; or pause the server 300 ms when the first terminal websocket opens: silent in 9 of 12 on 4.7.0, 11 of 12 on 4.6.6
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-20T15:53:31Z @kj openTerminalAt calls startNew and disposes that connection at once, then terminal:open makes a second one; terminado keeps the closed first websocket in its client list, and the write to it stops output to the second
+  - log: 2026-12-20T15:53:31Z @kj added
+  - log: 2026-12-21T20:31:37Z @kj closed
 
 ## Actions on nested rows `NESTED`
 
@@ -289,6 +351,21 @@ File browser actions on rows inside unfolded folders act on the item's own path
   - log: 2026-11-13T21:05:22Z @kj added
   - log: 2026-11-13T21:05:34Z @kj edited repro "run-galata.sh full suite with ui-tests/jupyter_server_test_config.py rooting the server under HOME; ACC-TERM-56 to 60 and 62, ACC-FOLDER-93, DEF-FOLDER-7 and DEF-FOLDER-14 fail" -> "full run-galata.sh suite with the Galata root under HOME; fails ACC-FOLDER-93-CRUMB-TERM, ACC-TERM-56-FILECWD, ACC-TERM-57-EMPTYCWD, ACC-TERM-58-NOSELECT, ACC-TERM-59-SUBNAV, ACC-TERM-60-ROOT, ACC-TERM-62-MULTI, DEF-FOLDER-7-RESORT, DEF-FOLDER-14-OVERLAY-SCROLLBAR"
   - log: 2026-11-13T21:26:35Z @kj closed
+- [x] `DEF-NESTED-57-RENAME-FOCUS` **Focus on the wrong row after an unchanged rename** - MEDIUM; JupyterLab 4.7.0, unfolding on, two unfolded folders hold a file of one name: after a cancelled or unchanged rename the keyboard focus goes to the first row of that name, so the next arrow key selects a wrong row
+  - evidence: Galata nested-actions.spec.ts:379 DEF-NESTED-57-RENAME-FOCUS passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - repro: unfold a and b, both with same.txt; F2 on b/same.txt, Enter; Arrow Down selects b, not the row below b/same.txt
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-20T15:53:31Z @kj DirListing._doRename of 4.7.0 focuses the first row whose name matches; TreeDirListing.rename does not correct it by path
+  - log: 2026-12-20T15:53:31Z @kj added
+  - log: 2026-12-21T20:31:48Z @kj closed
+- [x] `DEF-NESTED-63-CRUMB-OUTERMOST` **Folder dropped with its own rows on a breadcrumb is taken apart** - MAJOR; unfolding on, an unfolded folder selected with its rows and dropped on a higher breadcrumb: when the destination holds a folder of that name, the files move out of their folder; otherwise the folder arrives whole and a false Move Error opens; JupyterLab 4.6.6 and 4.7.0
+  - evidence: Galata nested-actions.spec.ts:301 DEF-NESTED-63-CRUMB-OUTERMOST passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - related: ACC-NESTED-77-OUTERMOST, DEF-COPY-58-OWN-CRUMB
+  - repro: folder p/q open, p/q/a unfolded, p/a exists; click a, Shift+click a/y.txt, drag onto breadcrumb p: p holds x.txt and y.txt, p/q/a is empty
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-20T19:15:34Z @kj crumbs._evtDrop in src/listing.ts passes all dragged paths to transfer; evtDrop for rows passes only the outermost ones
+  - log: 2026-12-20T19:15:34Z @kj added
+  - log: 2026-12-21T20:31:41Z @kj closed
 
 ## Folder unfolding `UNFOLD`
 
@@ -408,6 +485,14 @@ A triangle on each folder row folds or unfolds the folder in place as a tree; po
   - test-tags: UNIT, FUNCTIONAL
   - log: 2026-12-17T10:29:39Z @kj added
   - log: 2026-12-17T15:48:35Z @kj closed
+- [x] `DEF-UNFOLD-62-GUIDE-CHECKBOX` **Guide lines break with file checkboxes on** - MINOR; with unfolding and Show File Checkboxes on, rows are 27 px high and each guide covers 24 px, so the vertical guide lines have a 3 px break between rows; JupyterLab 4.6.6 and 4.7.0; style/base.css
+  - evidence: Galata unfold.spec.ts:211 ACC-UNFOLD-8-INDENT (guide fills its row with file checkboxes on, unfold.spec.ts:240) passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - related: ACC-UNFOLD-8-INDENT, ACC-UNFOLD-84-HITAREA
+  - repro: unfolding on, Show File Checkboxes on, unfold a folder with several rows: the guide line is broken between rows
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-20T17:36:59Z @kj the checkbox makes the row taller than the indent element, and the indent and its guides do not fill the row height
+  - log: 2026-12-20T17:36:59Z @kj added
+  - log: 2026-12-21T20:32:02Z @kj closed
 
 ## Drag and drop paths `DRAG`
 
@@ -422,6 +507,15 @@ Dragging a file, folder or breadcrumb onto a terminal, editor or notebook insert
   - log: 2026-11-12T10:41:59Z @kj added
   - log: 2026-11-12T10:42:02Z @kj rejected: owner accepted the ported deepest-shell behaviour on 2026-11-12: relative terminal paths follow the deepest shell, as in the retired extension; a correct fix needs a terminal-side cwd signal and is out of this campaign
   - log: 2026-11-12T10:42:06Z @kj edited test-tags added "FUNCTIONAL"
+- [x] `DEF-DRAG-61-CELL-EDITOR` **Path dropped on a cell without its editor is lost** - MINOR; a drop on a notebook cell whose editor JupyterLab has not created yet inserts nothing and shows no message; drag-path.spec.ts:139 fails from this under load, so the CI job can fail; src/dragDrop.ts
+  - evidence: Galata drag-path.spec.ts:186 DEF-DRAG-61-CELL-EDITOR and drag-path.spec.ts:139 passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs), full suite with the CI settings
+  - related: ACC-DRAG-108-NB-CELL
+  - repro: under load run drag-path.spec.ts:139 repeatedly on 4.6.6: 6 of 15 failed with the released 1.0.20; in the failed run the third cell had no editor at the drop
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-20T18:50:42Z @kj two causes: setupNotebookDrop returns without an insertion when cell.editor is absent; and drag-path.spec.ts:139 measures the third cell before JupyterLab renders it, gets the point (0, 0) and drops there
+  - root-cause: 2026-12-20T17:31:48Z @kj the notebook drop handler in src/dragDrop.ts returns without an insertion when cell.editor is absent; JupyterLab creates cell editors some time after the notebook opens
+  - log: 2026-12-20T17:31:48Z @kj added
+  - log: 2026-12-21T20:31:59Z @kj closed
 
 ## Delete with trash `DELETE`
 
@@ -545,6 +639,13 @@ Copy and move server jobs, the progress dialog and the Paste Error report
   - log: 2026-11-23T12:53:48Z @kj added
   - log: 2026-11-23T13:37:28Z @kj edited text "the status item sits in the left group, so at a narrow window with many left-hand extensions it lands right of the bar's midpoint and the placement test fails; the owner allowed the centre; move the item to the middle group and drop the left-group clipping change" -> "the left group can cross the bar midpoint at narrow widths, so the placement test must assert the group and the order, not a midpoint; the item stays at the end of the left group; the middle group is not centred either, because space-between shifts it with unequal side groups"
   - log: 2026-11-23T14:04:45Z @kj closed: fixed: the test asserts the group and order; the item stays at the left group's end
+- [x] `DEF-COPY-58-OWN-CRUMB` **Folder dropped on its own breadcrumb shows Move Error** - MINOR; JupyterLab 4.7.0, unfolding on: drag folder a onto breadcrumb a; the breadcrumb is marked as a target, one request is sent, Move Error opens; no data lost
+  - evidence: Galata copy.spec.ts:1620 DEF-COPY-58-OWN-CRUMB passed on JupyterLab 4.7.0 and 4.6.6 in review-g2-specs-470.log, review-g2-specs-466.log, review-g2-full-470.log and review-g2-full-466.log (tmp/workflows/cicd-galata/review/logs)
+  - repro: unfolding on, press folder a, drag it onto the last breadcrumb, release
+  - test-tags: FUNCTIONAL
+  - root-cause: 2026-12-20T15:53:31Z @kj BreadCrumbs._evtDragEnter of 4.7.0 accepts an item whose parent is not the breadcrumb folder; with unfolding on the breadcrumbs show the dragged folder itself, and the replaced _evtDrop has no into-itself filter
+  - log: 2026-12-20T15:53:31Z @kj added
+  - log: 2026-12-21T20:31:58Z @kj closed
 
 ## Row tooltips `TIPS`
 
@@ -559,4 +660,20 @@ File browser row hover tooltips
   - test-tags: UNIT, FUNCTIONAL
   - log: 2026-12-17T13:25:52Z @kj added
   - log: 2026-12-17T15:48:36Z @kj closed
+
+## Build and CI `BUILD`
+
+GitHub Actions workflows: build, isolated install, Galata integration tests, link check
+
+- log: 2026-12-20T12:36:37Z @kj category created
+
+- [ ] `DEF-BUILD-55-GALATA-RED` **CI Integration tests fail on main** - MAJOR; Build workflow red since be2813b; copy.spec.ts:355, current-folder.spec.ts:289 and :340 fail on every attempt; at 4aba0b8 open-in-terminal.spec.ts:162 also fails and drag-settings.spec.ts:199 is flaky; likely cause: CI installs JupyterLab 4.7.0, last green run had 4.6.6; .github/workflows/build.yml
+  - related: DEF-FOLDER-16-ROW-GAP-1, DEF-TERM-56-ROOT-SILENT
+  - root-cause: 2026-12-20T15:53:51Z @kj CI installs the newest JupyterLab, now 4.7.0; three product or test faults follow: DEF-FOLDER-16-ROW-GAP-1 fails two tests; activation of the file browser now selects a row, which openFolder in helpers.ts does not expect; it also moves focus one frame later, which drag-settings.spec.ts:199 does not wait for
+  - repro: run the Galata suite against JupyterLab 4.7.0; CI runs 50027873381 and 50098073174
+  - test-tags: FUNCTIONAL
+  - log: 2026-12-20T12:36:37Z @kj added
+  - log: 2026-12-20T12:36:39Z @kj details: the suite passed locally on JupyterLab 4.6.7; run 47160719222 at eae4582 passed on 4.6.6 with 231 tests
+  - log: 2026-12-20T15:53:51Z @kj open-in-terminal.spec.ts:162 fails through DEF-TERM-56-ROOT-SILENT, a race that also occurs on 4.6.6; all causes confirmed by an independent check, tmp/workflows/cicd-galata/verify-causes.json
+  - log: 2026-12-21T20:32:07Z @kj local full suite with the CI settings: 243 passed per version on JupyterLab 4.7.0 and 4.6.6; the misses are ACC-FOLDER-158 timing budgets, which the A/B (ab-r2-verify.json) attributes to machine load; closes on the CI run after push
 

@@ -9,7 +9,7 @@ import { PathExt } from '@jupyterlab/coreutils';
 import { DocumentManager } from '@jupyterlab/docmanager';
 import { DocumentRegistry } from '@jupyterlab/docregistry';
 import { DocumentWidgetOpenerMock } from '@jupyterlab/docregistry/lib/testutils';
-import { DirListing } from '@jupyterlab/filebrowser';
+import { DirListing, FileBrowserModel } from '@jupyterlab/filebrowser';
 import type { Contents } from '@jupyterlab/services';
 import { ServiceManagerMock } from '@jupyterlab/services/lib/testutils';
 import { nullTranslator } from '@jupyterlab/translation';
@@ -383,6 +383,80 @@ describe('TreeFileBrowserModel', () => {
     expect(internals._clipboard).toEqual(['b.txt']);
     expect(internals._isCut).toBe(false);
     showError.mockRestore();
+  });
+
+  it('DEF-FOLDER-59-PASTE-SELECTED with unfolding off Paste goes to the selected folder on 4.7 and to the open folder on 4.6', async () => {
+    const showError = jest
+      .spyOn(dialog, 'showErrorMessage')
+      .mockResolvedValue(undefined);
+    model.unfolding = false;
+    await model.refresh();
+    listing.sort(listing.sortState);
+    const select = (path: string) => {
+      listing.clearSelectedItems();
+      selection(listing)[path] = true;
+    };
+    const stock = model as unknown as { _prompts?: Promise<boolean> };
+
+    // JupyterLab 4.7 gives the model `_prompts`, 4.6 does not.
+    for (const is47 of [true, false]) {
+      (transfer as jest.Mock).mockClear();
+      if (is47) {
+        stock._prompts = Promise.resolve(true);
+      } else {
+        delete stock._prompts;
+      }
+      select('b.txt');
+      listing.cut();
+      select('a');
+      await listing.paste();
+      // A selected folder that is itself on the clipboard is copied beside itself.
+      listing.copy();
+      await listing.paste();
+
+      expect(transfers()).toEqual([
+        [['b.txt'], is47 ? 'a' : '', true],
+        [['a'], '', false]
+      ]);
+    }
+
+    // The rule against a paste of a folder into itself reads the new destination.
+    await model.manager.services.contents.save('a/c', { type: 'directory' });
+    select('a');
+    listing.copy();
+    await model.cd('a');
+    listing.sort(listing.sortState);
+    select('a/c');
+    stock._prompts = Promise.resolve(true);
+    (transfer as jest.Mock).mockClear();
+    await listing.paste();
+
+    expect(transfer).not.toHaveBeenCalled();
+    expect(showError.mock.calls).toEqual([
+      ['Paste Error', 'Cannot paste "a" into itself or a folder inside it']
+    ]);
+    showError.mockRestore();
+  });
+
+  it('DEF-FOLDER-60-UPLOAD-STACK uploads into a folded folder start in the order of the files, and their writes reach the model', async () => {
+    const started: string[] = [];
+    const upload = jest
+      .spyOn(FileBrowserModel.prototype, 'upload')
+      .mockImplementation(async function (this: FileBrowserModel, file) {
+        started.push(file.name);
+        // The stock 4.7 upload chains its prompts with a write as this one.
+        (this as unknown as { _prompts: string })._prompts = file.name;
+        return row(file.name, 'file');
+      });
+    model.setCurrentFolder('a');
+
+    await Promise.all(
+      ['1.bin', '2.bin', '3.bin'].map(name => model.upload(new File([], name)))
+    );
+
+    expect(started).toEqual(['1.bin', '2.bin', '3.bin']);
+    expect((model as unknown as { _prompts: string })._prompts).toBe('3.bin');
+    upload.mockRestore();
   });
 
   it('ACC-UNFOLD-21-FILTER items keeps each folder on the path to a match', async () => {

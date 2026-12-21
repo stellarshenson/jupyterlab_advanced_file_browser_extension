@@ -6,9 +6,12 @@ import { expect, IJupyterLabPageFixture, test } from '@jupyterlab/galata';
 import { readFileSync } from 'fs';
 import {
   browserHandle,
+  centreOf,
   clickEmptyArea,
+  crumb,
   dragRow,
   menuItem,
+  openFolder,
   openItemMenu,
   rowLocator,
   seedTree,
@@ -295,6 +298,60 @@ test('ACC-NESTED-77-OUTERMOST a drop moves a folder selected with its own rows o
   await expect(page.locator('.jp-Dialog')).toHaveCount(0);
 });
 
+test('DEF-NESTED-63-CRUMB-OUTERMOST a drop on a breadcrumb moves a folder selected with its own rows once', async ({
+  page,
+  tmpPath
+}) => {
+  const a = `${tmpPath}/p/q/a`;
+  const rows = ['p/q/a/', 'p/q/a/x.txt', 'p/q/a/y.txt'];
+  await seedTree(page, tmpPath, ['p/', 'p/q/', ...rows]);
+  const moves = recordMoves(page);
+  /** Open p/q, select a with its two rows and drag them onto the breadcrumb of p. */
+  const drop = async () => {
+    await openFolder(page, `${tmpPath}/p/q`);
+    await unfold(page, a);
+    await (await rowLocator(page, a)).click();
+    await (
+      await rowLocator(page, `${a}/y.txt`)
+    ).click({ modifiers: ['Shift'] });
+    await expect
+      .poll(() => selectedPaths(page))
+      .toEqual([a, `${a}/x.txt`, `${a}/y.txt`]);
+    const start = await centreOf(
+      (await rowLocator(page, a)).locator('.jp-DirListing-itemText')
+    );
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 10, start.y + 10, { steps: 5 });
+    // The press made a current, so the breadcrumb of p shows
+    const end = await centreOf(crumb(page, `${tmpPath}/p`));
+    await page.mouse.move(end.x, end.y, { steps: 10 });
+    await expect(page.locator('.lm-mod-drag-image')).toHaveCount(1);
+    await page.mouse.up();
+  };
+
+  // Without p/a the folder moves whole, in one move
+  await drop();
+  await expect
+    .poll(() => page.contents.fileExists(`${tmpPath}/p/a/x.txt`), {
+      timeout: SERVER_TIMEOUT
+    })
+    .toBe(true);
+  expect(moves).toEqual([a]);
+  await expect(page.locator('.jp-Dialog')).toHaveCount(0);
+
+  // With p/a present the move of the folder fails, and its files stay in it
+  await seedTree(page, tmpPath, rows);
+  await drop();
+  const dialog = page.locator('.jp-Dialog');
+  await expect(dialog).toContainText('File already exists');
+  await expect(dialog).toHaveCount(1);
+  await expect(dialog).toContainText('Move Error');
+  expect(await page.contents.fileExists(`${a}/x.txt`)).toBe(true);
+  expect(await page.contents.fileExists(`${a}/y.txt`)).toBe(true);
+  expect(await page.contents.fileExists(`${tmpPath}/p/x.txt`)).toBe(false);
+});
+
 test('ACC-NESTED-82-DUPLICATE Duplicate puts each copy beside its original', async ({
   page,
   tmpPath
@@ -317,4 +374,90 @@ test('ACC-NESTED-82-DUPLICATE Duplicate puts each copy beside its original', asy
   expect(await page.contents.fileExists(`${tmpPath}/b/x-Copy1.txt`)).toBe(
     false
   );
+});
+
+test('DEF-NESTED-57-RENAME-FOCUS a rename that keeps the name leaves the focus on its own row, and a saved one leaves it where the user moved it', async ({
+  page,
+  tmpPath
+}) => {
+  await seedTree(page, tmpPath, [
+    'a/',
+    'a/same.txt',
+    'b/',
+    'b/same.txt',
+    'b/z.txt'
+  ]);
+  await unfold(page, `${tmpPath}/a`);
+  await unfold(page, `${tmpPath}/b`);
+  const editor = page.locator('#filebrowser .jp-DirListing-editor');
+  const dialog = page.locator('.jp-Dialog');
+  const rename = async (name: string) => {
+    await (await rowLocator(page, `${tmpPath}/b/same.txt`)).click();
+    await page.keyboard.press('F2');
+    await editor.fill(name);
+    await editor.press('Enter');
+    await expect(editor).toHaveCount(0);
+  };
+
+  // Unchanged, a name in use and an invalid name; Down starts from the focused row
+  for (const name of ['same.txt', 'z.txt', 'x:y']) {
+    await rename(name);
+    if (name !== 'same.txt') {
+      await dialog.locator('button.jp-mod-reject').click();
+      await expect(dialog).toHaveCount(0);
+    }
+    await page.keyboard.press('ArrowDown');
+    await expect
+      .poll(() => selectedRows(page), { message: `after ${name}` })
+      .toEqual([`${tmpPath}/b/z.txt`]);
+  }
+
+  // The focus moves to the main area while the server saves the name
+  let save = () => {};
+  const held = new Promise<void>(resolve => (save = resolve));
+  await page.route(/\/api\/contents\//, async route => {
+    if (route.request().method() === 'PATCH') {
+      await held;
+    }
+    await route.fallback();
+  });
+  await rename('new.txt');
+  const card = page.locator('.jp-LauncherCard').first();
+  await card.focus();
+  save();
+  await expect
+    .poll(() => selectedRows(page), { timeout: SERVER_TIMEOUT })
+    .toEqual([`${tmpPath}/b/new.txt`]);
+  await expect(card).toBeFocused();
+});
+
+test('DEF-FOLDER-60-UPLOAD-STACK the large-file prompts of two uploads open one at a time in the order of the files', async ({
+  page,
+  tmpPath
+}) => {
+  await seedTree(page, tmpPath, ['a/']);
+  // The click makes the folded folder the upload target
+  await (await rowLocator(page, `${tmpPath}/a`)).click();
+  const browser = await browserHandle(page);
+  const uploads = browser.evaluate(b =>
+    Promise.all(
+      [16, 20].map(size =>
+        b.model
+          .upload(new File([new Uint8Array(size * 1024 ** 2)], `${size}.bin`))
+          .then((item: any) => item.path, String)
+      )
+    )
+  );
+
+  const dialog = page.locator('.jp-Dialog');
+  await expect(dialog).toContainText('16 MB');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog).toContainText('20 MB');
+  await dialog.getByRole('button', { name: 'Upload', exact: true }).click();
+
+  expect(await uploads).toEqual([
+    'Cancelled large file upload',
+    `${tmpPath}/a/20.bin`
+  ]);
+  await rowLocator(page, `${tmpPath}/a/20.bin`);
 });

@@ -155,8 +155,17 @@ test.describe('notebook', () => {
       (window as any).jupyterapp.shell.currentWidget.content.activeCellIndex =
         0;
     });
-    const target = await page.evaluate(() => {
+    const target = await page.evaluate(async () => {
       const notebook = (window as any).jupyterapp.shell.currentWidget.content;
+      // A cell has an empty box until it is rendered, then an estimated one until it is shown.
+      await Promise.all(notebook.widgets.map((cell: any) => cell.ready));
+      while (
+        notebook.widgets.some(
+          (cell: any) => cell.node.style.contentVisibility === 'auto'
+        )
+      ) {
+        await new Promise(requestAnimationFrame);
+      }
       const rect = notebook.widgets[2].node.getBoundingClientRect();
       return {
         x: Math.round(rect.left + rect.width / 2),
@@ -172,6 +181,52 @@ test.describe('notebook', () => {
     const sources = await allCellSources(page);
     expect(sources[0]).toBe('FIRST');
     expect(sources[1]).toBe('SECOND');
+  });
+
+  test('DEF-DRAG-61-CELL-EDITOR a cell rendered after the drop takes the path only when it is in view', async ({
+    page
+  }) => {
+    await page.contents.uploadContent(
+      notebookFixture([codeCell('FIRST')]),
+      'text',
+      'late.ipynb'
+    );
+    await openDocument(page, 'late.ipynb', 'Notebook');
+
+    // Hold the rendering, so that the cells added here have no editor at the drop
+    await page.evaluate(async () => {
+      const notebook = (window as any).jupyterapp.shell.currentWidget.content;
+      await notebook.activeCell.ready;
+      notebook.layout.insertWidget = () => undefined;
+      notebook.model.sharedModel.insertCells(
+        1,
+        Array.from({ length: 60 }, () => ({ cell_type: 'code', source: 'X' }))
+      );
+    });
+    // A cell that is not rendered has an empty box at (0, 0), the default drop point: cell 1 is
+    // the first one. The second drop is over no cell, so the active cell, the last one, takes it.
+    await dropOnCurrentWidget(page, [PLAIN_FILE]);
+    await page.evaluate(() => {
+      const notebook = (window as any).jupyterapp.shell.currentWidget.content;
+      notebook.activeCellIndex = 60;
+    });
+    await dropOnCurrentWidget(page, [PLAIN_FILE], { x: 1, y: 1 });
+    expect(await allCellSources(page)).toEqual([
+      'FIRST',
+      ...Array(60).fill('X')
+    ]);
+
+    await page.evaluate(async () => {
+      const notebook = (window as any).jupyterapp.shell.currentWidget.content;
+      delete notebook.layout.insertWidget;
+      notebook.update();
+      await Promise.all(notebook.widgets.map((cell: any) => cell.ready));
+    });
+    expect(await allCellSources(page)).toEqual([
+      'FIRST',
+      `'${PLAIN_FILE}'X`,
+      ...Array(59).fill('X')
+    ]);
   });
 });
 

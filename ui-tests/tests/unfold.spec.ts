@@ -235,6 +235,25 @@ test('ACC-UNFOLD-8-INDENT guide lines and indent follow the depth', async ({
   expect(two.indent).toBeCloseTo(2 * one.indent, 0);
   // The indent moves the name: one level further in, the name starts one indent further right
   expect(two.text - one.text).toBeCloseTo(one.indent, 0);
+
+  // Each guide fills its row, so the lines join from row to row, also in the taller rows with a
+  // checkbox (DEF-UNFOLD-62)
+  const nested = await rowLocator(page, `${tmpPath}/a/b/x.txt`);
+  await expect(page.locator('.jp-AdvancedFileBrowser-animating')).toHaveCount(
+    0
+  );
+  for (const checkboxes of [false, true]) {
+    await setBrowserSetting(page, 'showFileCheckboxes', checkboxes);
+    await expect(nested.locator('.jp-DirListing-checkboxWrapper')).toHaveCount(
+      checkboxes ? 1 : 0
+    );
+    const row = (await nested.boundingBox())!;
+    const guide = (await nested
+      .locator(`${INDENT} > *`)
+      .first()
+      .boundingBox())!;
+    expect([guide.y, guide.height]).toEqual([row.y, row.height]);
+  }
 });
 
 test('ACC-UNFOLD-90-LEFT-SPACING tree rows halve the stock left padding', async ({

@@ -18,11 +18,17 @@ import {
 import { join } from 'path';
 import {
   centreOf,
+  clickEmptyArea,
+  COPY_ROUTE,
+  crumb,
   dragRow,
   onDisk,
   openFolder,
   rowLocator,
+  seedTree,
   serverRoot,
+  setUnfolding,
+  unfold,
   visibleRows,
   writeTree
 } from './helpers';
@@ -1609,4 +1615,124 @@ test('ACC-COPY-194-CHUNK-RETRY a pause opens the hidden dialog once with Retry, 
   await expect(page.locator(DIALOG)).toHaveCount(0);
   await done;
   await expect(page.locator(STATUS)).toBeHidden();
+});
+
+test('DEF-COPY-58-OWN-CRUMB a folder takes no drop on its own breadcrumb or one below it, and a nested file moves there', async ({
+  page,
+  tmpPath
+}) => {
+  await seedTree(page, tmpPath, ['a/', 'a/b/', 'a/b/x.txt']);
+  await unfold(page, `${tmpPath}/a/b`);
+  let requests = 0;
+  page.on('request', request => {
+    requests += COPY_ROUTE.test(request.url()) ? 1 : 0;
+  });
+  /** Drag the row `from` onto the breadcrumb of `to`; resolves with the marked drop targets. */
+  const drop = async (from: string, to: string) => {
+    const name = (await rowLocator(page, from)).locator(
+      '.jp-DirListing-itemText'
+    );
+    const start = await centreOf(name);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 10, start.y + 10, { steps: 5 });
+    // The press made the folder of the row current, so its breadcrumb shows now
+    const end = await centreOf(crumb(page, to));
+    await page.mouse.move(end.x, end.y, { steps: 10 });
+    await expect(page.locator('.lm-mod-drag-image')).toHaveCount(1);
+    const marked = await page
+      .locator('.jp-BreadCrumbs .jp-mod-dropTarget')
+      .count();
+    await page.mouse.up();
+    return marked;
+  };
+
+  expect(await drop(`${tmpPath}/a`, `${tmpPath}/a`)).toBe(0);
+  // With a and a/b selected, a press on a/b drags both and shows the breadcrumb of a/b
+  await (
+    await rowLocator(page, `${tmpPath}/a/b`)
+  ).click({ modifiers: ['ControlOrMeta'] });
+  expect(await drop(`${tmpPath}/a/b`, `${tmpPath}/a/b`)).toBe(0);
+  expect(await drop(`${tmpPath}/a/b`, `${tmpPath}/a`)).toBe(0);
+
+  expect(await drop(`${tmpPath}/a/b/x.txt`, `${tmpPath}/a`)).toBe(1);
+  await rowLocator(page, `${tmpPath}/a/x.txt`);
+  expect(requests).toBe(1);
+  await expect(page.locator('.jp-Dialog')).toHaveCount(0);
+});
+
+test('DEF-FOLDER-59-PASTE-SELECTED with unfolding off Paste goes to the folder that the installed JupyterLab takes', async ({
+  page,
+  tmpPath
+}) => {
+  await setUnfolding(page, false);
+  await seedTree(page, tmpPath, ['dest/', 'dest/sub/', 'x.txt']);
+  const run = (id: string) =>
+    page.evaluate(id => window.jupyterapp.commands.execute(id), id);
+  const version = await page.evaluate(() => window.jupyterapp.version);
+  // 4.7 pastes into the selected folder, 4.6 into the open one
+  const intoSelected = Number(version.split('.')[1]) >= 7;
+
+  await (await rowLocator(page, `${tmpPath}/x.txt`)).click();
+  await run('filebrowser:copy');
+  const dest = await rowLocator(page, `${tmpPath}/dest`);
+  await dest.click();
+  await run('filebrowser:paste');
+  expect(await page.contents.fileExists(`${tmpPath}/dest/x.txt`)).toBe(
+    intoSelected
+  );
+  expect(await page.contents.fileExists(`${tmpPath}/x-Copy1.txt`)).toBe(
+    !intoSelected
+  );
+
+  // A folder on the clipboard is not pasted into a folder selected inside it
+  await dest.click();
+  await run('filebrowser:copy');
+  await dest.dblclick();
+  await (await rowLocator(page, `${tmpPath}/dest/sub`)).click();
+  await run('filebrowser:paste');
+  await expect(page.locator('.jp-Dialog')).toContainText(
+    'Cannot paste "dest" into itself or a folder inside it'
+  );
+  expect(await page.contents.directoryExists(`${tmpPath}/dest/sub/dest`)).toBe(
+    false
+  );
+});
+
+test('DEF-FOLDER-65-RENAME-RESELECT Paste after New Folder and a press on the empty area goes to the open folder', async ({
+  page,
+  tmpPath
+}) => {
+  await setUnfolding(page, false);
+  await seedTree(page, tmpPath, ['f.txt']);
+  const file = await rowLocator(page, `${tmpPath}/f.txt`);
+  await file.click();
+  await page.keyboard.press('Control+x');
+  await expect(file).toHaveClass(/jp-mod-cut/);
+
+  await page
+    .locator(
+      '#filebrowser .jp-Toolbar [data-command="filebrowser:create-new-directory"]'
+    )
+    .click();
+  const editor = page.locator('#filebrowser .jp-DirListing-editor');
+  await expect(editor).toBeVisible();
+  await clickEmptyArea(page);
+  await expect(editor).toHaveCount(0);
+  let moves = 0;
+  page.on('request', request => {
+    moves += COPY_ROUTE.test(request.url()) ? 1 : 0;
+  });
+  await page.keyboard.press('Control+v');
+
+  // The paste ran: the clipboard is empty. The new folder now sorts above f.txt, so the row is found again.
+  await expect(await rowLocator(page, `${tmpPath}/f.txt`)).not.toHaveClass(
+    /jp-mod-cut/
+  );
+  expect(await page.contents.fileExists(`${tmpPath}/f.txt`)).toBe(true);
+  expect(
+    await page.contents.fileExists(`${tmpPath}/Untitled Folder/f.txt`)
+  ).toBe(false);
+  // A file cut and pasted into its own folder is skipped without a request; a move into the new folder sends one.
+  expect(moves).toBe(0);
 });

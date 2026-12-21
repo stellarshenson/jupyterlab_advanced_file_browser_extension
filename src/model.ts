@@ -345,19 +345,22 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
     }
     const target = path ?? this.path;
     // Loads the target's rows for the overwrite prompt and shows the new row under its folder.
+    // Each upload waits for the unfold of the one before it, so the prompts open in file order.
     if (target === this.path && target !== this.topPath) {
-      await this.unfold(target);
+      this._uploadUnfold = this._uploadUnfold.then(() => this.unfold(target));
+      await this._uploadUnfold;
     }
     // The stock prompt matches the name against `_items`, every loaded row; the stock
-    // upload runs on a view of this model whose `_items` holds the target's rows only.
+    // upload runs on a view of this model whose `_items` holds the target's rows only. Its
+    // writes reach the model: stock 4.7 chains the prompts of all uploads on a member.
     const folder = this._local(target);
-    const view = Object.create(this, {
-      _items: {
-        get: () =>
-          Array.from(FileBrowserModel.prototype.items.call(this)).filter(
-            item => PathExt.dirname(this._local(item.path)) === folder
-          )
-      }
+    const view = new Proxy(this, {
+      get: (model, key) =>
+        key === '_items'
+          ? Array.from(FileBrowserModel.prototype.items.call(model)).filter(
+              item => PathExt.dirname(this._local(item.path)) === folder
+            )
+          : Reflect.get(model, key)
     });
     return FileBrowserModel.prototype.upload.call(view, file, target);
   }
@@ -861,6 +864,7 @@ export class TreeFileBrowserModel extends FilterFileBrowserModel {
   private _pathOverride: string | null = null;
   private _navigation: Promise<void> | null = null;
   private _navigationCount = 0;
+  private _uploadUnfold: Promise<void> = Promise.resolve();
   private _stateDB: IStateDB | null = null;
   private _stateKey: string | null = null;
 }

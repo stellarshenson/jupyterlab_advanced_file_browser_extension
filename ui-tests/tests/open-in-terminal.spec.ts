@@ -182,6 +182,32 @@ test('ACC-TERM-60-ROOT file at the server root opens at the root', async ({
   }
 });
 
+test('DEF-TERM-56-ROOT-SILENT the server root opens one terminal connection', async ({
+  page
+}) => {
+  // A first connection that closes early can stop the output to the second
+  const sockets: string[] = [];
+  page.on('websocket', socket => {
+    if (socket.url().includes('/terminals/websocket/')) {
+      sockets.push(socket.url());
+    }
+  });
+  expect(await page.filebrowser.openHomeDirectory()).toBe(true);
+  await expect
+    .poll(async () => (await browserPaths(page)).path, {
+      timeout: SERVER_TIMEOUT
+    })
+    .toBe('');
+
+  await page.evaluate(
+    id => window.jupyterapp.commands.execute(id),
+    COMMAND.openInTerminal
+  );
+
+  expect(await terminalCwd(page)).toBe('');
+  expect(sockets).toHaveLength(1);
+});
+
 test('ACC-TERM-61-EMPTYDIR item inside an entered empty folder', async ({
   page,
   tmpPath

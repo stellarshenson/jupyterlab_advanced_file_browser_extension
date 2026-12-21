@@ -188,10 +188,20 @@ interface INaturalRow {
 export class TreeDirListing extends DirListing {
   constructor(options: DirListing.IOptions) {
     super(options);
-    // The stock selectItemByName and the post-rename selection both call this member.
+    // The stock selectItemByName and the post-rename selection (`force`) both call this member. 4.7
+    // asks for no focus after a rename, but an error dialog returns the focus to the element that
+    // has it when the dialog opens.
     this._internals._selectItemByName = (name, focus = false, force = false) =>
-      this._selectMatch(this.model.path, name, focus, force);
+      this._selectMatch(this.model.path, name, focus || force, force);
     this.model.pathChanged.connect(this._onModelPathChanged, this);
+    this.node.addEventListener(
+      'blur',
+      event => {
+        this._blurTo = (event as FocusEvent)
+          .relatedTarget as HTMLElement | null;
+      },
+      true
+    );
   }
 
   get model(): TreeFileBrowserModel {
@@ -290,13 +300,26 @@ export class TreeDirListing extends DirListing {
       return super.rename();
     }
     const folder = PathExt.dirname(path);
+    // A selection change during the edit that leaves nothing selected is the user's, such as a press
+    // or right-click on the empty area; the server answer below takes the old path out without one.
+    let cleared = false;
+    const track = () => {
+      cleared = !Object.keys(this.selection).length;
+    };
+    this.selectionChanged.connect(track);
     // The stock rename joins model.path with the old name.
     const name = this.model.unfolding
       ? await this.model.withPath(folder, () => super.rename())
       : await super.rename();
+    this.selectionChanged.disconnect(track);
     // The renamed row shown from the server answer took the old path out of the selection, so
-    // the stock rename did not select it; as stock, it is selected when nothing else was.
-    if (!Object.keys(this.selection).length) {
+    // the stock rename did not select it; as stock, it is selected when nothing else was. With the
+    // name kept, stock 4.7 focused the first row of that name, which another folder can hold.
+    const renamed = PathExt.join(folder, name);
+    if (
+      !cleared &&
+      Object.keys(this.selection).every(selected => selected === renamed)
+    ) {
       await this._selectMatch(folder, name, true, true).catch(() => undefined);
     }
     return name;
@@ -335,8 +358,22 @@ export class TreeDirListing extends DirListing {
   async paste(): Promise<void> {
     // A folder copied into itself or below makes copytree recurse; a move there fails.
     // The one rule that applies with unfolding off as well.
-    const base = this.model.path;
     const internals = this._internals;
+    let base = this.model.path;
+    // Unfolding off, as stock from 4.7 on: a selected folder that is not on the clipboard takes the
+    // Paste. That change added no member; the model's `_prompts` only tells 4.7 from 4.6.
+    if (!this.model.unfolding && '_prompts' in this.model) {
+      const { _sortedItems, _focusIndex, _clipboard } = internals;
+      const focused = _sortedItems[_focusIndex];
+      const last = Object.keys(this.selection).pop();
+      const target =
+        focused && this.selection[focused.path]
+          ? focused
+          : _sortedItems.find(item => item.path === last);
+      if (target?.type === 'directory' && !_clipboard.includes(target.path)) {
+        base = target.path;
+      }
+    }
     const isCut = internals._isCut;
     const revision = this._clipboardEpoch;
     const beside =
@@ -521,6 +558,13 @@ export class TreeDirListing extends DirListing {
     ) {
       const { _sortedItems, _focusIndex } = this._internals;
       this._makeCurrent(_sortedItems[_focusIndex]);
+    } else if (
+      this.model.unfolding &&
+      key === 'Escape' &&
+      Object.keys(this.selection).length === 0
+    ) {
+      // An empty selection after Escape (stock clears it from 4.7 on) makes the top folder current, as a press on the empty area.
+      this._makeCurrent(null);
     }
   }
 
@@ -745,7 +789,25 @@ export class TreeDirListing extends DirListing {
     ) {
       return;
     }
-    internals._selectItem(index, false, focus);
+    // A click out of the listing moves the focus after the name editor's blur, which runs a
+    // rename's select; a focus given during the blur cancels that move, so the select makes it.
+    const to = this._blurTo;
+    if (
+      force &&
+      document.activeElement === document.body &&
+      to &&
+      !this.node.contains(to)
+    ) {
+      to.focus();
+    }
+    // As stock 4.7: the select after a rename leaves the focus where the user moved it meanwhile.
+    const active = document.activeElement;
+    const moved =
+      force &&
+      !!active &&
+      active !== document.body &&
+      !this.node.contains(active);
+    internals._selectItem(index, false, focus && !moved);
     // A rename that follows needs the row node now.
     MessageLoop.sendMessage(this, Widget.Msg.UpdateRequest);
     ElementExt.scrollIntoViewIfNeeded(
@@ -780,7 +842,7 @@ export class TreeDirListing extends DirListing {
     if (item) {
       this._makeCurrent(item);
     } else if (
-      // The empty area is the area below the last row: a gap between rows and a scrollbar beside them are not.
+      // The empty area is the area below the last row: a scrollbar beside the rows is not.
       event.target === content &&
       event.offsetX < content.clientWidth &&
       (!last || event.clientY > last.getBoundingClientRect().bottom)
@@ -1300,8 +1362,10 @@ export class TreeDirListing extends DirListing {
     }
   }
 
-  // Stock's _clipboardRevision exists in 4.6.6 only; the shipped 4.6.5 bundle has no such field.
+  // Stock's _clipboardRevision exists from 4.6.6 on; the shipped 4.6.5 bundle has no such field.
   private _clipboardEpoch = 0;
+  /** Where the focus went at the last blur in the listing, such as the name editor's. */
+  private _blurTo: HTMLElement | null = null;
   private _itemOrder: ItemOrder | null = null;
   private _keepOrder = false;
   private _pendingSort: DirListing.ISortState | null = null;
@@ -1341,7 +1405,26 @@ export class TreeFileBrowser extends FileBrowser {
     // The stock crumb drop moves each item through renameFile; here it is one transfer, with
     // the stock steps and destinations.
     const crumbs = this.crumbs as unknown as {
+      _evtDragEnter(event: Drag.Event): void;
       _evtDrop(event: Drag.Event): void;
+    };
+    // A press on a folder row makes it current, so its own crumb shows; as its rows, that crumb
+    // and the crumbs below it take no drop of the folder.
+    const dragEnter = crumbs._evtDragEnter.bind(crumbs);
+    crumbs._evtDragEnter = (event: Drag.Event) => {
+      const crumb = (event.target as Element).closest<HTMLElement>(
+        '[data-path]'
+      );
+      const to = PathExt.removeSlash(crumb?.dataset.path ?? '');
+      const { contents } = this.model.manager.services;
+      const dragged = (event.mimeData.getData(CONTENTS_MIME) ?? []) as string[];
+      if (
+        !dragged
+          .map(path => contents.localPath(path))
+          .some(path => to === path || isBelow(to, path))
+      ) {
+        dragEnter(event);
+      }
     };
     crumbs._evtDrop = (event: Drag.Event) => {
       event.preventDefault();
@@ -1374,7 +1457,7 @@ export class TreeFileBrowser extends FileBrowser {
       const trans = this.translator.load('jupyterlab');
       void transfer(
         this.model,
-        event.mimeData.getData(CONTENTS_MIME) as string[],
+        outermost(event.mimeData.getData(CONTENTS_MIME) as string[]),
         destination,
         true,
         trans.__('Move Error'),
