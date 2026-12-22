@@ -678,4 +678,12 @@ GitHub Actions workflows: build, isolated install, Galata integration tests, lin
   - log: 2026-12-20T15:53:51Z @kj open-in-terminal.spec.ts:162 fails through DEF-TERM-56-ROOT-SILENT, a race that also occurs on 4.6.6; all causes confirmed by an independent check, tmp/workflows/cicd-galata/verify-causes.json
   - log: 2026-12-21T20:32:07Z @kj local full suite with the CI settings: 243 passed per version on JupyterLab 4.7.0 and 4.6.6; the misses are ACC-FOLDER-158 timing budgets, which the A/B (ab-r2-verify.json) attributes to machine load; closes on the CI run after push
   - log: 2026-12-21T21:34:49Z @kj closed
+- [-] `DEF-BUILD-67-BUNDLE-FLOOR` **Bundle declares JupyterLab 4.7 shared floors** - MINOR; 1.0.21 remoteEntry declares requiredVersion ^4.7.0 for 11 singletons, apputils ^4.8.0, coreutils ^6.7.0, services ^7.7.0; a 4.6 lab logs up to 14 'Unsatisfied version' warnings per page load and uses its own modules
+  - test-tags: MANUAL
+  - related: ACC-COMPAT-217-JUPYTERLAB-VERSIONS, ACC-COMPAT-220-TEMPLATE-V470
+  - repro: load /lab on JupyterLab 4.6.6 with wheel 1.0.21; console: Unsatisfied version 4.6.6 ... (required ^4.7.0)
+  - root-cause: 2026-12-22T12:07:28Z @kj @jupyter/builder extensionConfig.js:103-111 takes requiredVersion from the lock-resolved @jupyterlab/core-meta 4.7.0, not from the package.json ranges
+  - log: 2026-12-22T12:07:28Z @kj added
+  - log: 2026-12-22T12:07:39Z @kj rejected: owner decision 2026-12-22, no pins: bundle floor follows the lock-resolved newest JupyterLab; 4.6 console warnings accepted; review /home/lab/workspace/private/jupyterlab/jupyterlab_advanced_file_browser_extension/tmp/workflows/upgrade-470/review/result-r1.json
+  - log: 2026-12-22T12:08:02Z @kj edited test-tags added "MANUAL"
 

@@ -6,6 +6,8 @@ node_modules
 jupyterlab_advanced_file_browser_extension
 eslint.config.mjs
 .venv
+.claude
+.agents
 
 # pm-tools trackers. These are machine-written, append-only stores: a log line
 # quotes prior wording verbatim, so reformatting markdown emphasis inside one
