@@ -763,13 +763,15 @@ What the thirteen separate extensions rely on keeps working beside this one (doc
   - log: 2026-12-21T20:32:09Z @kj local full suite with the CI settings: 243 passed per version on JupyterLab 4.7.0 and 4.6.6; the misses are ACC-FOLDER-158 timing budgets, which the A/B (ab-r2-verify.json) attributes to machine load; closes on the CI run after push
   - log: 2026-12-21T21:34:56Z @kj closed
   - log: 2026-12-21T21:35:20Z @kj edited evidence "GitHub CI run 50900828804 on a7987ed green, Integration tests on JupyterLab 4.7.0 245 passed, 5 skipped, 0 failed, 0 flaky; log tmp/workflows/cicd-galata/review/logs/ci-50900828804-integration.log; 4.6.6 local round 2 full suite (full-r2.json): 243 of 245 passed, 1 failed and 1 flaky, all ACC-FOLDER-158 timing budgets, environmental per ab-r2-verify.json" -> "GitHub CI run 50900828804 on a7987ed green, Integration tests on JupyterLab 4.7.0 245 passed, 5 skipped, 0 failed, 0 flaky; log tmp/workflows/cicd-galata/review/logs/ci-50900828804-integration.log; 4.6.6 local round 2 full suite (full-r2.json): 243 of 245 passed, 1 failed and 1 flaky, all ACC-FOLDER-158-NEW-INSTANT timing budgets, environmental per ab-r2-verify.json"
-- [ ] `ACC-COMPAT-220-TEMPLATE-V470` **Extension template v4.7.0** - MEDIUM; project on extension template v4.7.0 and Makefile 1.50; jlpm up -R '**' moves nothing in the root and ui-tests; package.json, pyproject.toml and CI floors stay at JupyterLab 4.6; the bundle's federation floor follows the lock-resolved JupyterLab, so 4.6 labs load it with console warnings (owner, no pins)
+- [x] `ACC-COMPAT-220-TEMPLATE-V470` **Extension template v4.7.0** - MEDIUM; project on extension template v4.7.0 and Makefile 1.50; jlpm up -R '**' moves nothing in the root and ui-tests; package.json, pyproject.toml and CI floors stay at JupyterLab 4.6; the bundle's federation floor follows the lock-resolved JupyterLab, so 4.6 labs load it with console warnings (owner, no pins)
+  - evidence: _commit v4.7.0; jlpm up -R moves nothing; make test, lint, browser_check green; Galata 245 passed on 4.7.0 and 4.6.6 locally; CI Build 51060536287 on 1b069c0 green, Integration tests 245 passed, 5 skipped; log tmp/workflows/upgrade-470/logs/ci-51060536287-integration.log
   - related: ACC-COMPAT-217-JUPYTERLAB-VERSIONS
   - related: DEF-BUILD-67-BUNDLE-FLOOR
   - test: _commit v4.7.0 in .copier-answers.yml; make test, lint:check, browser_check and Galata on 4.6.6 and 4.7.0 green; CI Build green with its test jobs run
   - test-tags: UNIT, FUNCTIONAL, INTEGRATION
   - log: 2026-12-22T10:30:26Z @kj added
   - log: 2026-12-22T12:07:45Z @kj amended text "project on extension template v4.7.0 and Makefile 1.50; jlpm up -R '**' moves nothing in the root and ui-tests; JupyterLab floors stay at 4.6" -> "project on extension template v4.7.0 and Makefile 1.50; jlpm up -R '**' moves nothing in the root and ui-tests; package.json, pyproject.toml and CI floors stay at JupyterLab 4.6; the bundle's federation floor follows the lock-resolved JupyterLab, so 4.6 labs load it with console warnings (owner, no pins)"
+  - log: 2026-12-22T13:02:33Z @kj closed
 
 ## Drag and drop paths `DRAG`
 
