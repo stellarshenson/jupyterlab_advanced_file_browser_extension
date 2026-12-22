@@ -2,6 +2,26 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.0.22] - 2026-12-22
+
+### Changed
+
+- The project follows extension template v4.7.0: typescript ~5.8.0, @jupyter/builder ^1.4.0, @jupyter/eslint-plugin ^1.5.0, @playwright/test ^1.66.0; JupyterLab 4.6 stays the minimum in package.json, pyproject.toml and CI (ACC-COMPAT-220-TEMPLATE-V470)
+- The built bundle's shared-module minimum follows the newest JupyterLab release, so a JupyterLab 4.6 lab loads it with console warnings (DEF-BUILD-67-BUNDLE-FLOOR)
+
+### Fixed
+
+- Tree rows touch, so a press between two rows no longer resets the current folder (DEF-FOLDER-16-ROW-GAP-1)
+- Open in Terminal at the server root opens one terminal connection (DEF-TERM-56-ROOT-SILENT)
+- Focus returns to the right row after an unchanged rename, and a click into the filter box keeps the focus (DEF-NESTED-57, DEF-FOLDER-66)
+- A folder is refused on its own breadcrumb, and a folder dragged with its own rows moves once (DEF-COPY-58, DEF-NESTED-63)
+- With unfolding off, Paste follows the installed JupyterLab version's destination rule, and rename keeps a selection the user cleared (DEF-FOLDER-59, DEF-FOLDER-65)
+- Large-file upload prompts open one at a time (DEF-FOLDER-60)
+- A path dropped on a notebook cell without an editor yet lands in that cell (DEF-DRAG-61)
+- Guide lines join with file checkboxes on (DEF-UNFOLD-62)
+- With unfolding on, an Escape that clears the selection makes the top folder current (DEF-FOLDER-64, ACC-FOLDER-218-ESCAPE)
+- The Galata integration tests pass on JupyterLab 4.7.0 in CI (DEF-BUILD-55-GALATA-RED)
+
 ## [1.0.20] - 2026-12-17
 
 ### Added
