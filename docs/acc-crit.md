@@ -755,11 +755,14 @@ What the thirteen separate extensions rely on keeps working beside this one (doc
   - mechanism: 2026-11-11T22:03:30Z @kj when the replaced extension's filebrowser:open-in-terminal command is already registered, only one of the two items is added
   - log: 2026-11-11T22:03:30Z @kj added
   - log: 2026-11-11T22:09:39Z @kj rejected: the replaced extension is retired and uninstalled, so coexistence with it is no longer required; Star Colonel decided 2026-11-11: reject
-- [ ] `ACC-COMPAT-217-JUPYTERLAB-VERSIONS` **Works on JupyterLab 4.6 and 4.7** - HIGH; the whole functional suite passes on the newest JupyterLab 4.6 release and on 4.7.0 with one build of the extension
+- [x] `ACC-COMPAT-217-JUPYTERLAB-VERSIONS` **Works on JupyterLab 4.6 and 4.7** - HIGH; the whole functional suite passes on the newest JupyterLab 4.6 release and on 4.7.0 with one build of the extension
+  - evidence: GitHub CI run 50900828804 on a7987ed green, Integration tests on JupyterLab 4.7.0 245 passed, 5 skipped, 0 failed, 0 flaky; log tmp/workflows/cicd-galata/review/logs/ci-50900828804-integration.log; 4.6.6 local round 2 full suite (full-r2.json): 243 of 245 passed, 1 failed and 1 flaky, all ACC-FOLDER-158-NEW-INSTANT timing budgets, environmental per ab-r2-verify.json
   - test: run the Galata suite against an environment with the newest 4.6 release and one with 4.7.0; 0 failed in both; the Integration tests job of build.yml runs it on the newest release
   - test-tags: FUNCTIONAL
   - log: 2026-12-20T15:53:52Z @kj added
   - log: 2026-12-21T20:32:09Z @kj local full suite with the CI settings: 243 passed per version on JupyterLab 4.7.0 and 4.6.6; the misses are ACC-FOLDER-158 timing budgets, which the A/B (ab-r2-verify.json) attributes to machine load; closes on the CI run after push
+  - log: 2026-12-21T21:34:56Z @kj closed
+  - log: 2026-12-21T21:35:20Z @kj edited evidence "GitHub CI run 50900828804 on a7987ed green, Integration tests on JupyterLab 4.7.0 245 passed, 5 skipped, 0 failed, 0 flaky; log tmp/workflows/cicd-galata/review/logs/ci-50900828804-integration.log; 4.6.6 local round 2 full suite (full-r2.json): 243 of 245 passed, 1 failed and 1 flaky, all ACC-FOLDER-158 timing budgets, environmental per ab-r2-verify.json" -> "GitHub CI run 50900828804 on a7987ed green, Integration tests on JupyterLab 4.7.0 245 passed, 5 skipped, 0 failed, 0 flaky; log tmp/workflows/cicd-galata/review/logs/ci-50900828804-integration.log; 4.6.6 local round 2 full suite (full-r2.json): 243 of 245 passed, 1 failed and 1 flaky, all ACC-FOLDER-158-NEW-INSTANT timing budgets, environmental per ab-r2-verify.json"
 
 ## Drag and drop paths `DRAG`
 

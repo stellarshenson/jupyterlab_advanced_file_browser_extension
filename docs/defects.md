@@ -667,7 +667,8 @@ GitHub Actions workflows: build, isolated install, Galata integration tests, lin
 
 - log: 2026-12-20T12:36:37Z @kj category created
 
-- [ ] `DEF-BUILD-55-GALATA-RED` **CI Integration tests fail on main** - MAJOR; Build workflow red since be2813b; copy.spec.ts:355, current-folder.spec.ts:289 and :340 fail on every attempt; at 4aba0b8 open-in-terminal.spec.ts:162 also fails and drag-settings.spec.ts:199 is flaky; likely cause: CI installs JupyterLab 4.7.0, last green run had 4.6.6; .github/workflows/build.yml
+- [x] `DEF-BUILD-55-GALATA-RED` **CI Integration tests fail on main** - MAJOR; Build workflow red since be2813b; copy.spec.ts:355, current-folder.spec.ts:289 and :340 fail on every attempt; at 4aba0b8 open-in-terminal.spec.ts:162 also fails and drag-settings.spec.ts:199 is flaky; likely cause: CI installs JupyterLab 4.7.0, last green run had 4.6.6; .github/workflows/build.yml
+  - evidence: GitHub CI run 50900828804 on a7987ed green, Integration tests on JupyterLab 4.7.0 245 passed, 5 skipped, 0 failed, 0 flaky; log tmp/workflows/cicd-galata/review/logs/ci-50900828804-integration.log
   - related: DEF-FOLDER-16-ROW-GAP-1, DEF-TERM-56-ROOT-SILENT
   - root-cause: 2026-12-20T15:53:51Z @kj CI installs the newest JupyterLab, now 4.7.0; three product or test faults follow: DEF-FOLDER-16-ROW-GAP-1 fails two tests; activation of the file browser now selects a row, which openFolder in helpers.ts does not expect; it also moves focus one frame later, which drag-settings.spec.ts:199 does not wait for
   - repro: run the Galata suite against JupyterLab 4.7.0; CI runs 50027873381 and 50098073174
@@ -676,4 +677,5 @@ GitHub Actions workflows: build, isolated install, Galata integration tests, lin
   - log: 2026-12-20T12:36:39Z @kj details: the suite passed locally on JupyterLab 4.6.7; run 47160719222 at eae4582 passed on 4.6.6 with 231 tests
   - log: 2026-12-20T15:53:51Z @kj open-in-terminal.spec.ts:162 fails through DEF-TERM-56-ROOT-SILENT, a race that also occurs on 4.6.6; all causes confirmed by an independent check, tmp/workflows/cicd-galata/verify-causes.json
   - log: 2026-12-21T20:32:07Z @kj local full suite with the CI settings: 243 passed per version on JupyterLab 4.7.0 and 4.6.6; the misses are ACC-FOLDER-158 timing budgets, which the A/B (ab-r2-verify.json) attributes to machine load; closes on the CI run after push
+  - log: 2026-12-21T21:34:49Z @kj closed
 
