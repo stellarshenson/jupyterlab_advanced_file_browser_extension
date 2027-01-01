@@ -217,6 +217,12 @@ A triangle on each folder row folds or unfolds the folder in place as a tree; po
   - test-tags: UNIT, FUNCTIONAL
   - log: 2026-12-17T11:59:25Z @kj added
   - log: 2026-12-17T15:48:35Z @kj closed
+- [x] `ACC-UNFOLD-221-FOCUS-FRAME` **No focus frame on rows** - MEDIUM; a file browser row with the keyboard focus shows no outline frame, selected or not, unfolding on or off; the selection highlight stays
+  - evidence: Galata unfold.spec.ts:1484 passed, unfolding on and off, focus in row, outline none; unfold+copy specs 71 passed; Jest 230, pytest 150, lint 0/0; rule style/base.css:96
+  - test: focus a row by click and by arrow keys; computed outline-style of the row is none
+  - test-tags: FUNCTIONAL
+  - log: 2027-01-01T14:32:42Z @kj added
+  - log: 2027-01-01T14:50:19Z @kj closed
 
 ## Unfolding switch `SWITCH`
 

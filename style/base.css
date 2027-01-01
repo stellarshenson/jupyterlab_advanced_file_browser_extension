@@ -92,6 +92,11 @@
   border-top-color: var(--jp-ui-inverse-font-color1);
 }
 
+/* ACC-UNFOLD-221-FOCUS-FRAME: no focus frame on a row; 0,4,0 outranks core's 0,3,0 :has(:focus-visible) rule */
+.jp-FileBrowser .jp-DirListing-content > .jp-DirListing-item:focus-within {
+  outline: none;
+}
+
 /* A row mid fold or unfold: the row's box shrinks, so its content must not overflow */
 .jp-AdvancedFileBrowser-animating {
   overflow: hidden;

@@ -1480,3 +1480,44 @@ test('DEF-UNFOLD-29-NOTOPCASCADE unfolding a folded top folder leaves the folder
       ['x.txt', null]
     ]);
 });
+
+test('ACC-UNFOLD-221-FOCUS-FRAME a focused row shows no outline frame', async ({
+  page,
+  tmpPath
+}) => {
+  await seedTree(page, tmpPath, ['b.txt', 'c.txt']);
+  /** The row holds the focus, stays selected and draws no outline. */
+  const frameless = async (path: string) => {
+    const row = await rowLocator(page, path);
+    await expect(row).toHaveClass(/jp-mod-selected/);
+    expect(
+      await row.evaluate(
+        element =>
+          element.contains(document.activeElement) &&
+          getComputedStyle(element).outlineStyle
+      )
+    ).toBe('none');
+  };
+
+  for (const on of [true, false]) {
+    await setUnfolding(page, on);
+    await expect
+      .poll(async () =>
+        (await rowLocator(page, `${tmpPath}/b.txt`)).locator(INDENT).count()
+      )
+      .toBe(on ? 1 : 0);
+
+    // By click, then by arrow key, which sets :focus-visible on the row text.
+    await (await rowLocator(page, `${tmpPath}/b.txt`)).click();
+    await frameless(`${tmpPath}/b.txt`);
+    await page.keyboard.press('ArrowDown');
+    await frameless(`${tmpPath}/c.txt`);
+    expect(
+      await (
+        await rowLocator(page, `${tmpPath}/c.txt`)
+      ).evaluate(element =>
+        element.matches(':has(.jp-DirListing-itemText:focus-visible)')
+      )
+    ).toBe(true);
+  }
+});
