@@ -2,6 +2,17 @@
 
 <!-- <START NEW CHANGELOG ENTRY> -->
 
+## [1.0.24] - 2027-01-01
+
+### Changed
+
+- A file browser row with the keyboard focus shows no outline frame; the selection highlight stays (ACC-UNFOLD-221-FOCUS-FRAME)
+- The project follows extension template v4.8.0: @jupyterlab/testutils ^4.7.0, typescript-eslint ^8.79.0, hatchling >=1.27.0; JupyterLab 4.6 stays the minimum (ACC-COMPAT-222-TEMPLATE-V480)
+
+### Fixed
+
+- The CI link check ignores YouTube addresses, which answer 429 to the GitHub runner
+
 ## [1.0.22] - 2026-12-22
 
 ### Changed
