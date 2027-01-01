@@ -282,14 +282,14 @@ __metadata:
   linkType: hard
 
 "@codemirror/view@npm:^6.0.0, @codemirror/view@npm:^6.17.0, @codemirror/view@npm:^6.23.0, @codemirror/view@npm:^6.27.0, @codemirror/view@npm:^6.37.0, @codemirror/view@npm:^6.42.0, @codemirror/view@npm:^6.43.15":
-  version: 6.44.4
-  resolution: "@codemirror/view@npm:6.44.4"
+  version: 6.44.5
+  resolution: "@codemirror/view@npm:6.44.5"
   dependencies:
     "@codemirror/state": ^6.7.0
     crelt: ^1.0.6
     style-mod: ^4.1.0
     w3c-keyname: ^2.2.4
-  checksum: e472cf62bafbe45f78b93fae14af877b86692bd1f7b79b71c2b8a77c7e803a0c55244ff6567e00cdfded754192367585863127e2de53cd22610da45631ab60f0
+  checksum: 6b982fe476fb8fab9b1281ca51d97fda2d0bd692d17df31137b18b1b06a6b2525c5de5d0e32f2344e3b8ac28e5af2fa229c9ea43f42d0e495f80ea118b6850b5
   languageName: node
   linkType: hard
 
@@ -1894,14 +1894,14 @@ __metadata:
   linkType: hard
 
 "ajv@npm:^8.12.0":
-  version: 8.20.0
-  resolution: "ajv@npm:8.20.0"
+  version: 8.21.0
+  resolution: "ajv@npm:8.21.0"
   dependencies:
-    fast-deep-equal: ^3.1.3
+    fast-deep-equal: ^3.1.5
     fast-uri: ^3.0.1
     json-schema-traverse: ^1.0.0
     require-from-string: ^2.0.2
-  checksum: 4f18ca5fcccff8c8b9a4d6f1a6a3a70ffc888e787624ca66f2d0162e04e8f9f2d289d8a1acdb9520d18bffcee975e7a789a9f8292b5c2c577c408cd2c3308cad
+  checksum: 6930752ab36b1fb64a07f650697c9de621a60fd518850ae434bf98498ce75e91deffd48e85e6c7e600cc3246c02e43be937541249aed34317f424f0a1107a532
   languageName: node
   linkType: hard
 
@@ -2494,14 +2494,14 @@ __metadata:
   linkType: hard
 
 "dompurify@npm:^3.3.3":
-  version: 3.5.2
-  resolution: "dompurify@npm:3.5.2"
+  version: 3.5.3
+  resolution: "dompurify@npm:3.5.3"
   dependencies:
     "@types/trusted-types": ^2.0.7
   dependenciesMeta:
     "@types/trusted-types":
       optional: true
-  checksum: f7e548faaf81be13b7043f641a4bc5b00825ed80b5f85b797ad1cbc576d2c36140a0404ebfda6dc8e00d85c2ed99017589925c4ff4ee728f6885b2fa53c95307
+  checksum: 807717d06e5d546fd69e4560f20f020622096b37c80bffbaa5bb645a7618fbc56b3ea0f8de154ae1b890e52d3179e3c9ae5dbaecf7a2ec21577ef238ae974e94
   languageName: node
   linkType: hard
 
@@ -2575,10 +2575,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-deep-equal@npm:^3.1.3":
-  version: 3.1.3
-  resolution: "fast-deep-equal@npm:3.1.3"
-  checksum: e21a9d8d84f53493b6aa15efc9cfd53dd5b714a1f23f67fb5dc8f574af80df889b3bce25dc081887c6d25457cce704e636395333abad896ccdec03abaf1f3f9d
+"fast-deep-equal@npm:^3.1.5":
+  version: 3.1.5
+  resolution: "fast-deep-equal@npm:3.1.5"
+  checksum: ed46fb738cf2e25c2411d40f7ae93bee3c0062a76dd0b815d36ef3e833d26fe7b6f2339bd6b06ff8081a3a8dc232a41539c06455b6296e300f53cbc595b2853d
   languageName: node
   linkType: hard
 
@@ -2742,9 +2742,9 @@ __metadata:
   linkType: hard
 
 "json-schema-traverse@npm:^1.0.0":
-  version: 1.0.0
-  resolution: "json-schema-traverse@npm:1.0.0"
-  checksum: 02f2f466cdb0362558b2f1fd5e15cce82ef55d60cd7f8fa828cf35ba74330f8d767fcae5c5c2adb7851fa811766c694b9405810879bc4e1ddd78a7c0e03658ad
+  version: 1.1.0
+  resolution: "json-schema-traverse@npm:1.1.0"
+  checksum: 2f6a32a48557a2d0bb110c59a5f9224dccaa4f56dc35cfc7e0aa26d750dbb04fe993ddf875ccca81dc1edabf5c2d2b8ec730ecc117a618dc826011cad2b27ab3
   languageName: node
   linkType: hard
 
@@ -2965,9 +2965,9 @@ __metadata:
   linkType: hard
 
 "package-manager-detector@npm:^1.8.0":
-  version: 1.10.0
-  resolution: "package-manager-detector@npm:1.10.0"
-  checksum: c0391260a29ed740f46d6b3270fe5d56982ca0b45ef3cb88829571d1a16ebd318b6da2b9d906ce103756683a51d981affd7b9cf1c2c53fd598df306a16529943
+  version: 1.11.0
+  resolution: "package-manager-detector@npm:1.11.0"
+  checksum: 121d6b01370f4c94dc3f1b2c9e153d99ec504edb6251d89519e705497d63d1db6f3950502d3fb233534828bb64331e022d9303057838962e8df652b4a8f9317d
   languageName: node
   linkType: hard
 

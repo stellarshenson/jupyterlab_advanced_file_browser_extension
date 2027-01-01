@@ -778,6 +778,13 @@ What the thirteen separate extensions rely on keeps working beside this one (doc
   - log: 2026-12-22T10:30:26Z @kj added
   - log: 2026-12-22T12:07:45Z @kj amended text "project on extension template v4.7.0 and Makefile 1.50; jlpm up -R '**' moves nothing in the root and ui-tests; JupyterLab floors stay at 4.6" -> "project on extension template v4.7.0 and Makefile 1.50; jlpm up -R '**' moves nothing in the root and ui-tests; package.json, pyproject.toml and CI floors stay at JupyterLab 4.6; the bundle's federation floor follows the lock-resolved JupyterLab, so 4.6 labs load it with console warnings (owner, no pins)"
   - log: 2026-12-22T13:02:33Z @kj closed
+- [x] `ACC-COMPAT-222-TEMPLATE-V480` **Extension template v4.8.0** - MEDIUM; project on extension template v4.8.0 and Makefile 1.50; jlpm up -R '**' moves nothing in the root and ui-tests; runtime floors stay at JupyterLab 4.6
+  - evidence: _commit v4.8.0; second jlpm up -R moves nothing; Jest 230, pytest 147, auth gate, lint 0/0, browser_check green on 1.0.23; Galata 4.7.0 full 244 passed, 2 flaky, 0 failed; 4.6.6 six specs 109 passed, 1 flaky, 0 failed, full suite not run there; tmp/workflows/upgrade-2/verify.json
+  - related: ACC-COMPAT-217-JUPYTERLAB-VERSIONS
+  - test: _commit v4.8.0 in .copier-answers.yml; make test, lint:check, browser_check and the Galata suite green
+  - test-tags: UNIT, FUNCTIONAL, INTEGRATION
+  - log: 2027-01-01T15:38:28Z @kj added
+  - log: 2027-01-01T16:16:44Z @kj closed
 
 ## Drag and drop paths `DRAG`
 
